@@ -50,9 +50,10 @@ public class Driver {
 
     private LocalDate joiningDate;
 
+    /** Null until the service defaults it on create; see {@code Vehicle.status}. */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private DriverStatus status = DriverStatus.ACTIVE;
+    private DriverStatus status;
 
     @Setter(AccessLevel.NONE)
     @CreationTimestamp

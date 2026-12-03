@@ -1,6 +1,7 @@
 package com.example.stark_group_vms.controller;
 
 import com.example.stark_group_vms.dto.VehicleResponse;
+import com.example.stark_group_vms.dto.VehicleStatusResponse;
 import com.example.stark_group_vms.entity.Vehicle;
 import com.example.stark_group_vms.enums.FuelType;
 import com.example.stark_group_vms.enums.VehicleStatus;
@@ -253,6 +254,88 @@ class VehicleControllerTest {
                         .content(payload))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.color").value("Black"));
+    }
+
+    @Test
+    void getVehicleStatus_returnsCurrentStateAndAllowedTransitions() throws Exception {
+        when(vehicleService.getStatus(1L)).thenReturn(new VehicleStatusResponse(
+                1L,
+                "DHA-METRO-GA-12-3456",
+                VehicleStatus.AVAILABLE,
+                List.of(VehicleStatus.IN_USE, VehicleStatus.MAINTENANCE, VehicleStatus.INACTIVE),
+                true
+        ));
+
+        mockMvc.perform(get("/api/vehicles/1/status"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("AVAILABLE"))
+                .andExpect(jsonPath("$.driverAssigned").value(true))
+                .andExpect(jsonPath("$.allowedTransitions[0]").value("IN_USE"))
+                .andExpect(jsonPath("$.allowedTransitions.length()").value(3));
+    }
+
+    @Test
+    void changeVehicleStatus_valid_returns200() throws Exception {
+        VehicleResponse inUse = new VehicleResponse(
+                1L,
+                "DHA-METRO-GA-12-3456",
+                VehicleType.CAR,
+                "Toyota",
+                "Corolla",
+                2023,
+                "Silver",
+                FuelType.HYBRID,
+                5,
+                7L,
+                "Rahim Uddin",
+                "+8801711000000",
+                VehicleStatus.IN_USE,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+        when(vehicleService.changeStatus(1L, VehicleStatus.IN_USE)).thenReturn(inUse);
+
+        mockMvc.perform(put("/api/vehicles/1/status/IN_USE"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_USE"));
+    }
+
+    @Test
+    void changeVehicleStatus_forbiddenTransition_returns400() throws Exception {
+        when(vehicleService.changeStatus(1L, VehicleStatus.INACTIVE))
+                .thenThrow(new IllegalArgumentException(
+                        "Vehicle status cannot change from IN_USE to INACTIVE. "
+                                + "Allowed from IN_USE: AVAILABLE, MAINTENANCE"));
+
+        mockMvc.perform(put("/api/vehicles/1/status/INACTIVE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value(
+                        "Vehicle status cannot change from IN_USE to INACTIVE. "
+                                + "Allowed from IN_USE: AVAILABLE, MAINTENANCE"));
+    }
+
+    @Test
+    void changeVehicleStatus_inUseWithoutDriver_returns400() throws Exception {
+        when(vehicleService.changeStatus(1L, VehicleStatus.IN_USE))
+                .thenThrow(new IllegalArgumentException(
+                        "A vehicle cannot be set to IN_USE without an assigned driver"));
+
+        mockMvc.perform(put("/api/vehicles/1/status/IN_USE"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(
+                        "A vehicle cannot be set to IN_USE without an assigned driver"));
+    }
+
+    @Test
+    void changeVehicleStatus_unknownStatus_returns400WithAllowedValues() throws Exception {
+        mockMvc.perform(put("/api/vehicles/1/status/SOLD"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.errors.status").isNotEmpty())
+                .andExpect(jsonPath("$.message").value(
+                        org.hamcrest.Matchers.containsString(
+                                "Allowed values: AVAILABLE, IN_USE, MAINTENANCE, INACTIVE")));
     }
 
     private VehicleResponse assignedVehicleResponse() {

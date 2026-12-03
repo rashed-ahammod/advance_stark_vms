@@ -103,6 +103,21 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<Map<String, Object>> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        // An enum in a path variable or query parameter never reaches the body
+        // handler above, so it is spelled out here too rather than reported as a
+        // bare "invalid parameters".
+        Class<?> required = ex.getRequiredType();
+        if (required != null && required.isEnum()) {
+            String allowed = Arrays.stream(required.getEnumConstants())
+                    .map(String::valueOf)
+                    .collect(Collectors.joining(", "));
+            String message = "Invalid value '" + ex.getValue() + "' for " + ex.getName()
+                    + ". Allowed values: " + allowed;
+
+            Map<String, String> fieldErrors = new LinkedHashMap<>();
+            fieldErrors.put(ex.getName(), message);
+            return buildErrorResponse(HttpStatus.BAD_REQUEST, message, fieldErrors);
+        }
         return buildErrorResponse(HttpStatus.BAD_REQUEST, "Invalid request payload or parameters", null);
     }
 

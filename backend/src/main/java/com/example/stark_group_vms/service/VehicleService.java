@@ -1,6 +1,7 @@
 package com.example.stark_group_vms.service;
 
 import com.example.stark_group_vms.dto.VehicleResponse;
+import com.example.stark_group_vms.dto.VehicleStatusResponse;
 import com.example.stark_group_vms.entity.Driver;
 import com.example.stark_group_vms.entity.Vehicle;
 import com.example.stark_group_vms.enums.DriverStatus;
@@ -16,6 +17,8 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.stream.Collectors;
 
 @Service
 public class VehicleService {
@@ -85,13 +88,29 @@ public class VehicleService {
         existing.setDriverName(updatedDetails.getDriverName());
         existing.setDriverPhone(updatedDetails.getDriverPhone());
         if (updatedDetails.getStatus() != null) {
-            existing.setStatus(updatedDetails.getStatus());
+            // A plain update is still a status change, so it obeys the same rules as
+            // the dedicated endpoint rather than letting any state be written.
+            applyStatus(existing, updatedDetails.getStatus());
         }
         // An update never changes the assignment; while a driver is assigned the
         // contact fields mirror that driver rather than whatever the body carried.
         syncDriverContact(existing);
 
         Vehicle saved = vehicleRepository.save(existing);
+        return VehicleResponse.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public VehicleStatusResponse getStatus(Long vehicleId) {
+        return VehicleStatusResponse.from(findEntityById(vehicleId));
+    }
+
+    @Transactional
+    public VehicleResponse changeStatus(Long vehicleId, VehicleStatus status) {
+        Vehicle vehicle = findEntityById(vehicleId);
+        applyStatus(vehicle, status);
+
+        Vehicle saved = vehicleRepository.save(vehicle);
         return VehicleResponse.from(saved);
     }
 
@@ -138,6 +157,29 @@ public class VehicleService {
     public void deleteVehicle(Long id) {
         Vehicle existing = findEntityById(id);
         vehicleRepository.delete(existing);
+    }
+
+    /**
+     * The single place a vehicle's status is written, so the transition matrix and
+     * the IN_USE driver requirement hold no matter which endpoint was called.
+     */
+    private void applyStatus(Vehicle vehicle, VehicleStatus target) {
+        VehicleStatus current = vehicle.getStatus();
+
+        if (!current.canTransitionTo(target)) {
+            String allowed = current.allowedTransitions().stream()
+                    .map(String::valueOf)
+                    .collect(Collectors.joining(", "));
+            throw new IllegalArgumentException("Vehicle status cannot change from " + current
+                    + " to " + target + ". Allowed from " + current + ": " + allowed);
+        }
+
+        if (target == VehicleStatus.IN_USE && vehicle.getDriver() == null) {
+            throw new IllegalArgumentException(
+                    "A vehicle cannot be set to IN_USE without an assigned driver");
+        }
+
+        vehicle.setStatus(target);
     }
 
     /**

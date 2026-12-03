@@ -69,9 +69,15 @@ public class Vehicle {
 
     private String driverPhone;
 
+    /**
+     * Left null rather than defaulted here: a field initialiser would make an
+     * omitted status in a request body indistinguishable from an explicit one, and
+     * a plain update would then silently reset the vehicle to AVAILABLE. The
+     * service fills the default in on create and keeps the stored value on update.
+     */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
-    private VehicleStatus status = VehicleStatus.AVAILABLE;
+    private VehicleStatus status;
 
     @Setter(AccessLevel.NONE)
     @CreationTimestamp

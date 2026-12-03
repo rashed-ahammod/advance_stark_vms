@@ -22,7 +22,7 @@
 | `driverId` | `Long` | Read-only | The assigned driver, or `null`. Changed only through section 2.11 / 2.12 | `7` |
 | `driverName` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"Rahim Uddin"` |
 | `driverPhone` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"+8801711000000"` |
-| `status` | `Enum` (`VehicleStatus`) | No | Defaults to `"AVAILABLE"` (`AVAILABLE`, `IN_USE`, `MAINTENANCE`, `INACTIVE`) | `"AVAILABLE"` |
+| `status` | `Enum` (`VehicleStatus`) | No | Defaults to `"AVAILABLE"` on create, kept on update when omitted. Changes obey the transition rules in section 2.14 (`AVAILABLE`, `IN_USE`, `MAINTENANCE`, `INACTIVE`) | `"AVAILABLE"` |
 | `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-11-12T09:00:00"` |
 | `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-11-12T09:00:00"` |
 
@@ -42,7 +42,7 @@
 | `email` | `String` | No | Nullable, must be a valid address | `"rahim.uddin@example.com"` |
 | `address` | `String` | No | Nullable | `"House 12, Road 5, Dhanmondi, Dhaka"` |
 | `joiningDate` | `LocalDate` | No | Nullable | `"2021-03-01"` |
-| `status` | `Enum` (`DriverStatus`) | No | Defaults to `"ACTIVE"` (`ACTIVE`, `INACTIVE`, `ON_LEAVE`, `SUSPENDED`) | `"ACTIVE"` |
+| `status` | `Enum` (`DriverStatus`) | No | Defaults to `"ACTIVE"` on create, kept on update when omitted. Only an `ACTIVE` driver may be assigned to a vehicle (`ACTIVE`, `INACTIVE`, `ON_LEAVE`, `SUSPENDED`) | `"ACTIVE"` |
 | `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-12-04T09:00:00"` |
 | `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-12-04T09:00:00"` |
 
@@ -221,6 +221,10 @@ request returns `401`. See section 7.
 > is assigned, `driverName` and `driverPhone` in the body are ignored and the
 > stored values keep mirroring the driver record. They behave as ordinary
 > free-text fields only while no driver is assigned.
+>
+> A `status` in the body is applied through the same transition rules as section
+> 2.14, so an update cannot move a vehicle to a state the dedicated endpoint
+> would refuse. Omitting `status` keeps the stored value.
 
 ---
 
@@ -388,6 +392,60 @@ The vehicle, with every driver field `null`.
 
 ---
 
+### 2.13 Get a Vehicle's Status
+* **Method:** `GET`
+* **Endpoint:** `/api/vehicles/{vehicleId}/status`
+
+Returns the current state together with the moves that are legal from it, so a
+client can render a status control without hard-coding the rules.
+
+#### Success Response (`200 OK`)
+```json
+{
+  "vehicleId": 1,
+  "vehicleNumber": "DHA-METRO-GA-12-3456",
+  "status": "IN_USE",
+  "allowedTransitions": ["AVAILABLE", "MAINTENANCE"],
+  "driverAssigned": true
+}
+```
+
+---
+
+### 2.14 Change a Vehicle's Status
+* **Method:** `PUT`
+* **Endpoint:** `/api/vehicles/{vehicleId}/status/{status}`
+
+No request body; the target state is the last path segment. Returns the updated
+vehicle.
+
+`IN_USE` is the guarded state. A vehicle only goes on the road from `AVAILABLE`,
+and only comes off it to `AVAILABLE` or `MAINTENANCE`, so it can never be retired
+or sent to a workshop while still recorded as being driven.
+
+| From | May become |
+| :--- | :--- |
+| `AVAILABLE` | `IN_USE`, `MAINTENANCE`, `INACTIVE` |
+| `IN_USE` | `AVAILABLE`, `MAINTENANCE` |
+| `MAINTENANCE` | `AVAILABLE`, `INACTIVE` |
+| `INACTIVE` | `AVAILABLE`, `MAINTENANCE` |
+
+Setting the state a vehicle is already in is accepted as a no-op.
+
+Rules:
+
+| Situation | Result |
+| :--- | :--- |
+| Vehicle does not exist | `404` |
+| Not a `VehicleStatus` value | `400` — lists the allowed values |
+| Transition not in the table above | `400` — `"Vehicle status cannot change from IN_USE to INACTIVE. Allowed from IN_USE: AVAILABLE, MAINTENANCE"` |
+| `IN_USE` with no assigned driver | `400` — `"A vehicle cannot be set to IN_USE without an assigned driver"` |
+
+#### Success Response (`200 OK`)
+The updated vehicle, in the usual vehicle shape.
+
+---
+
 ## 3. Error Responses
 
 ### 3.1 Duplicate Resource (`409 Conflict`)
@@ -422,6 +480,8 @@ Returned when required fields are missing/blank or an invalid enum/payload is se
 
 
 ### 3.3 Invalid Enum Value (`400 Bad Request`)
+Raised for an unknown enum in a request body and, in the same shape, for one in a
+path variable such as `PUT /api/vehicles/1/status/SOLD`.
 Returned when an enum field carries a value outside its allowed set. The offending
 field appears in `errors`, and the message lists the accepted values.
 ```json

@@ -2,7 +2,9 @@ package com.example.stark_group_vms.controller;
 
 import com.example.stark_group_vms.dto.PagedResponse;
 import com.example.stark_group_vms.dto.VehicleResponse;
+import com.example.stark_group_vms.dto.VehicleStatusResponse;
 import com.example.stark_group_vms.entity.Vehicle;
+import com.example.stark_group_vms.enums.VehicleStatus;
 import com.example.stark_group_vms.service.VehicleService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -50,6 +52,18 @@ public class VehicleController {
             @PathVariable Long id,
             @Valid @RequestBody Vehicle vehicle) {
         return ResponseEntity.ok(vehicleService.updateVehicle(id, vehicle));
+    }
+
+    @GetMapping("/{vehicleId}/status")
+    public ResponseEntity<VehicleStatusResponse> getVehicleStatus(@PathVariable Long vehicleId) {
+        return ResponseEntity.ok(vehicleService.getStatus(vehicleId));
+    }
+
+    @PutMapping("/{vehicleId}/status/{status}")
+    public ResponseEntity<VehicleResponse> changeVehicleStatus(
+            @PathVariable Long vehicleId,
+            @PathVariable VehicleStatus status) {
+        return ResponseEntity.ok(vehicleService.changeStatus(vehicleId, status));
     }
 
     @PutMapping("/{vehicleId}/driver/{driverId}")
