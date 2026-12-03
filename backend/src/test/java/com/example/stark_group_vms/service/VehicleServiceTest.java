@@ -1,5 +1,6 @@
 package com.example.stark_group_vms.service;
 
+import com.example.stark_group_vms.dto.VehicleFilter;
 import com.example.stark_group_vms.dto.VehicleResponse;
 import com.example.stark_group_vms.entity.Driver;
 import com.example.stark_group_vms.entity.Vehicle;
@@ -16,6 +17,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -60,6 +62,39 @@ class VehicleServiceTest {
         body.setModel("Corolla");
         assertNull(body.getStatus(), "a new Vehicle must not default its status");
         return body;
+    }
+
+    private static final VehicleFilter NO_FILTER = new VehicleFilter(null, null, null, null);
+
+    @Test
+    void getVehicles_unknownSortField_isRejectedWithTheAllowedNames() {
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> vehicleService.getVehicles(0, 10, "password", "asc", NO_FILTER));
+        assertTrue(thrown.getMessage().startsWith("Cannot sort by 'password'. Allowed values: "),
+                thrown.getMessage());
+        assertTrue(thrown.getMessage().contains("vehicleNumber"), thrown.getMessage());
+    }
+
+    @Test
+    void getVehicles_unknownSortDirection_isRejected() {
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> vehicleService.getVehicles(0, 10, "id", "sideways", NO_FILTER));
+        assertEquals("Invalid value 'sideways' for sortDir. Allowed values: asc, desc",
+                thrown.getMessage());
+    }
+
+    @Test
+    void getVehicles_pageSizeAboveTheCap_isRejected() {
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> vehicleService.getVehicles(0, 101, null, null, NO_FILTER));
+        assertEquals("Page size must not be greater than 100", thrown.getMessage());
+    }
+
+    @Test
+    void getVehicles_negativePage_isRejected() {
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> vehicleService.getVehicles(-1, 10, null, null, NO_FILTER));
+        assertEquals("Page index must not be less than zero", thrown.getMessage());
     }
 
     @Test

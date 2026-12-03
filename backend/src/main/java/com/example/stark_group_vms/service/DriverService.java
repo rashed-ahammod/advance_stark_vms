@@ -1,5 +1,6 @@
 package com.example.stark_group_vms.service;
 
+import com.example.stark_group_vms.dto.DriverFilter;
 import com.example.stark_group_vms.dto.DriverResponse;
 import com.example.stark_group_vms.entity.Driver;
 import com.example.stark_group_vms.enums.DriverStatus;
@@ -8,12 +9,16 @@ import com.example.stark_group_vms.exception.ResourceInUseException;
 import com.example.stark_group_vms.exception.ResourceNotFoundException;
 import com.example.stark_group_vms.repository.DriverRepository;
 import com.example.stark_group_vms.repository.VehicleRepository;
+import com.example.stark_group_vms.specification.DriverSpecifications;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class DriverService {
@@ -27,16 +32,52 @@ public class DriverService {
         this.vehicleRepository = vehicleRepository;
     }
 
+    private static final int MAX_PAGE_SIZE = 100;
+
+    /** The fields a client may sort by. See {@code VehicleService.SORTABLE_FIELDS}. */
+    private static final Set<String> SORTABLE_FIELDS = Set.of(
+            "id", "fullName", "phone", "licenceNumber", "licenceExpiryDate", "nationalId",
+            "dateOfBirth", "email", "joiningDate", "status", "createdAt", "updatedAt");
+
     @Transactional(readOnly = true)
-    public Page<DriverResponse> getDrivers(int page, int size) {
+    public Page<DriverResponse> getDrivers(int page, int size, String sortBy, String sortDir,
+                                           DriverFilter filter) {
+        Pageable pageable = resolvePageable(page, size, sortBy, sortDir);
+        return driverRepository.findAll(DriverSpecifications.matching(filter), pageable)
+                .map(DriverResponse::from);
+    }
+
+    private Pageable resolvePageable(int page, int size, String sortBy, String sortDir) {
         if (page < 0) {
             throw new IllegalArgumentException("Page index must not be less than zero");
         }
         if (size < 1) {
             throw new IllegalArgumentException("Page size must not be less than one");
         }
-        Pageable pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));
-        return driverRepository.findAll(pageable).map(DriverResponse::from);
+        // An unbounded size lets one request pull the whole table; the cap keeps a
+        // single page cheap and is high enough for any list a client renders.
+        if (size > MAX_PAGE_SIZE) {
+            throw new IllegalArgumentException(
+                    "Page size must not be greater than " + MAX_PAGE_SIZE);
+        }
+        return PageRequest.of(page, size, resolveSort(sortBy, sortDir));
+    }
+
+    private Sort resolveSort(String sortBy, String sortDir) {
+        String field = (sortBy == null || sortBy.isBlank()) ? "id" : sortBy.trim();
+        if (!SORTABLE_FIELDS.contains(field)) {
+            String allowed = SORTABLE_FIELDS.stream().sorted().collect(Collectors.joining(", "));
+            throw new IllegalArgumentException(
+                    "Cannot sort by '" + field + "'. Allowed values: " + allowed);
+        }
+
+        String direction = (sortDir == null || sortDir.isBlank()) ? "desc" : sortDir.trim();
+        if (!direction.equalsIgnoreCase("asc") && !direction.equalsIgnoreCase("desc")) {
+            throw new IllegalArgumentException(
+                    "Invalid value '" + sortDir + "' for sortDir. Allowed values: asc, desc");
+        }
+
+        return Sort.by(Sort.Direction.fromString(direction), field);
     }
 
     @Transactional(readOnly = true)

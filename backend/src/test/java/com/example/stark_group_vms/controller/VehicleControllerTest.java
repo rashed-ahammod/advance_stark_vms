@@ -1,5 +1,6 @@
 package com.example.stark_group_vms.controller;
 
+import com.example.stark_group_vms.dto.VehicleFilter;
 import com.example.stark_group_vms.dto.VehicleResponse;
 import com.example.stark_group_vms.dto.VehicleStatusResponse;
 import com.example.stark_group_vms.entity.Vehicle;
@@ -13,6 +14,7 @@ import com.example.stark_group_vms.exception.ResourceNotFoundException;
 import com.example.stark_group_vms.service.VehicleService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -25,6 +27,7 @@ import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -73,7 +76,8 @@ class VehicleControllerTest {
     void getVehicles_returnsPagedResponseJson() throws Exception {
         VehicleResponse v = sampleVehicleResponse();
         Page<VehicleResponse> page = new PageImpl<>(List.of(v), PageRequest.of(0, 10), 1);
-        when(vehicleService.getVehicles(0, 10)).thenReturn(page);
+        when(vehicleService.getVehicles(eq(0), eq(10), any(), any(), any(VehicleFilter.class)))
+                .thenReturn(page);
 
         mockMvc.perform(get("/api/vehicles")
                         .param("page", "0")
@@ -83,6 +87,69 @@ class VehicleControllerTest {
                 .andExpect(jsonPath("$.content[0].vehicleNumber").value("DHA-METRO-GA-12-3456"))
                 .andExpect(jsonPath("$.hasNext").value(false))
                 .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    void getVehicles_passesSearchFilterAndSortToTheService() throws Exception {
+        Page<VehicleResponse> page = new PageImpl<>(List.of(sampleVehicleResponse()),
+                PageRequest.of(0, 10), 1);
+        ArgumentCaptor<VehicleFilter> filter = ArgumentCaptor.forClass(VehicleFilter.class);
+        when(vehicleService.getVehicles(eq(0), eq(10), eq("vehicleNumber"), eq("asc"),
+                filter.capture())).thenReturn(page);
+
+        mockMvc.perform(get("/api/vehicles")
+                        .param("search", "DHA")
+                        .param("status", "AVAILABLE")
+                        .param("vehicleType", "CAR")
+                        .param("fuelType", "HYBRID")
+                        .param("sortBy", "vehicleNumber")
+                        .param("sortDir", "asc"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        VehicleFilter captured = filter.getValue();
+        org.junit.jupiter.api.Assertions.assertEquals("DHA", captured.search());
+        org.junit.jupiter.api.Assertions.assertEquals(VehicleStatus.AVAILABLE, captured.status());
+        org.junit.jupiter.api.Assertions.assertEquals(VehicleType.CAR, captured.vehicleType());
+        org.junit.jupiter.api.Assertions.assertEquals(FuelType.HYBRID, captured.fuelType());
+    }
+
+    @Test
+    void getVehicles_withoutParameters_passesAnEmptyFilter() throws Exception {
+        Page<VehicleResponse> page = new PageImpl<>(List.of(), PageRequest.of(0, 10), 0);
+        ArgumentCaptor<VehicleFilter> filter = ArgumentCaptor.forClass(VehicleFilter.class);
+        when(vehicleService.getVehicles(eq(0), eq(10), isNull(), isNull(), filter.capture()))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/vehicles"))
+                .andExpect(status().isOk());
+
+        VehicleFilter captured = filter.getValue();
+        org.junit.jupiter.api.Assertions.assertNull(captured.search());
+        org.junit.jupiter.api.Assertions.assertNull(captured.status());
+    }
+
+    @Test
+    void getVehicles_unknownSortField_returns400() throws Exception {
+        when(vehicleService.getVehicles(eq(0), eq(10), eq("password"), any(),
+                any(VehicleFilter.class)))
+                .thenThrow(new IllegalArgumentException(
+                        "Cannot sort by 'password'. Allowed values: brand, id, model"));
+
+        mockMvc.perform(get("/api/vehicles").param("sortBy", "password"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(
+                        org.hamcrest.Matchers.containsString("Cannot sort by 'password'")));
+    }
+
+    @Test
+    void getVehicles_unknownFilterEnum_returns400WithAllowedValues() throws Exception {
+        mockMvc.perform(get("/api/vehicles").param("status", "SOLD"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.status").isNotEmpty())
+                .andExpect(jsonPath("$.message").value(
+                        org.hamcrest.Matchers.containsString(
+                                "Allowed values: AVAILABLE, IN_USE, MAINTENANCE, INACTIVE")));
     }
 
     @Test

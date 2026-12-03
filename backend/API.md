@@ -54,12 +54,60 @@ Every endpoint below requires authentication. Send the JWT from
 `POST /api/auth/login` as `Authorization: Bearer <token>`; without it every
 request returns `401`. See section 7.
 
+**List conventions.** Every list endpoint is handled entirely on the server:
+searching, filtering, sorting and paging are query parameters, never work the
+client is expected to do. They share the same spelling.
+
+| Parameter | Default | Meaning |
+| :--- | :--- | :--- |
+| `page` | `0` | Zero-based page index |
+| `size` | `10` | Items per page, `1`–`100` |
+| `search` | — | Case-insensitive substring, matched against several fields at once; which fields is listed per endpoint |
+| `sortBy` | `id` | Field to order by, from that endpoint's allow-list |
+| `sortDir` | `desc` | `asc` or `desc` |
+
+Filters are named after the field they narrow (`status`, `vehicleType`, …) and
+combine with `AND`; `search` combines with `OR` across its own fields. An absent
+or blank parameter narrows nothing, so `GET /api/vehicles` still returns
+everything, newest first.
+
+The response shape never changes: `PagedResponse` carries `content`, `hasNext`
+and `totalElements` whether or not a query narrowed it, and `totalElements` counts
+the matches rather than the table.
+
+A parameter that cannot be honoured is a `400`, never a silently ignored value:
+an unknown `sortBy`, a `sortDir` that is not `asc`/`desc`, a `size` above `100`,
+a negative `page`, or a filter value that is not a member of its enum. Each
+message lists what was allowed.
+
 ### 2.1 Get Paginated Vehicles
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles?page=0&size=10`
-* **Query Parameters:**
-  * `page` (optional, default `0`) — Zero-based page index
-  * `size` (optional, default `10`) — Number of items per page
+* **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`
+  above, plus the filters below.
+
+| Filter | Values |
+| :--- | :--- |
+| `status` | `AVAILABLE`, `IN_USE`, `MAINTENANCE`, `INACTIVE` |
+| `vehicleType` | `CAR`, `SUV`, `VAN`, `MICROBUS`, `BUS`, `TRUCK`, `PICKUP`, `MOTORCYCLE` |
+| `fuelType` | `PETROL`, `DIESEL`, `OCTANE`, `CNG`, `LPG`, `HYBRID`, `ELECTRIC` |
+
+`search` looks through `vehicleNumber`, `brand`, `model`, `color`, `driverName`
+and `driverPhone`. Vehicle number is listed first because it is the field this
+search exists for: `search=GA-11` finds `DHA-METRO-GA-11-1111`.
+
+`sortBy` accepts `id`, `vehicleNumber`, `vehicleType`, `brand`, `model`,
+`manufacturingYear`, `fuelType`, `seatingCapacity`, `driverName`, `status`,
+`createdAt`, `updatedAt`.
+
+Examples:
+
+```
+GET /api/vehicles?search=toyota
+GET /api/vehicles?vehicleType=CAR&status=AVAILABLE
+GET /api/vehicles?fuelType=DIESEL&search=METRO
+GET /api/vehicles?sortBy=vehicleNumber&sortDir=asc&page=0&size=20
+```
 
 #### Success Response (`200 OK`)
 ```json
@@ -240,12 +288,25 @@ Empty response body.
 ### 2.6 Get Paginated Drivers
 * **Method:** `GET`
 * **Endpoint:** `/api/drivers?page=0&size=10`
-* **Query Parameters:**
-  * `page` (optional, default `0`) — Zero-based page index
-  * `size` (optional, default `10`) — Number of items per page
+* **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
+  plus `status` (`ACTIVE`, `INACTIVE`, `ON_LEAVE`, `SUSPENDED`).
 
-Drivers are returned newest first (`id DESC`) in the same `PagedResponse` shape
-as vehicles.
+`search` looks through `fullName`, `phone`, `licenceNumber`, `nationalId` and
+`email`.
+
+`sortBy` accepts `id`, `fullName`, `phone`, `licenceNumber`, `licenceExpiryDate`,
+`nationalId`, `dateOfBirth`, `email`, `joiningDate`, `status`, `createdAt`,
+`updatedAt`.
+
+Examples:
+
+```
+GET /api/drivers?search=rahim
+GET /api/drivers?status=ACTIVE&sortBy=fullName&sortDir=asc
+```
+
+Drivers are returned newest first (`id DESC`) by default, in the same
+`PagedResponse` shape as vehicles.
 
 #### Success Response (`200 OK`)
 ```json
@@ -538,6 +599,25 @@ first.
   "message": "Driver 'Rahim Uddin' is already assigned to vehicle 'DHA-METRO-GA-12-3456'"
 }
 ```
+
+---
+
+### 3.6 Invalid List Parameter (`400 Bad Request`)
+Returned for a query parameter a list endpoint cannot honour. The message always
+names what was allowed, so a client can correct the request without guessing.
+```json
+{
+  "timestamp": "2026-12-04T09:00:00",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Cannot sort by 'password'. Allowed values: brand, createdAt, driverName, fuelType, id, manufacturingYear, model, seatingCapacity, status, updatedAt, vehicleNumber, vehicleType"
+}
+```
+
+Other messages in the same shape: `"Invalid value 'sideways' for sortDir. Allowed
+values: asc, desc"`, `"Page size must not be greater than 100"`, `"Page size must
+not be less than one"`, `"Page index must not be less than zero"`. An unknown
+enum in a filter is reported as section 3.3.
 
 ---
 

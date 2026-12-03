@@ -1,10 +1,13 @@
 package com.example.stark_group_vms.controller;
 
 import com.example.stark_group_vms.dto.PagedResponse;
+import com.example.stark_group_vms.dto.VehicleFilter;
 import com.example.stark_group_vms.dto.VehicleResponse;
 import com.example.stark_group_vms.dto.VehicleStatusResponse;
 import com.example.stark_group_vms.entity.Vehicle;
+import com.example.stark_group_vms.enums.FuelType;
 import com.example.stark_group_vms.enums.VehicleStatus;
+import com.example.stark_group_vms.enums.VehicleType;
 import com.example.stark_group_vms.service.VehicleService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -32,8 +35,16 @@ public class VehicleController {
     @GetMapping
     public ResponseEntity<PagedResponse<VehicleResponse>> getVehicles(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return ResponseEntity.ok(PagedResponse.from(vehicleService.getVehicles(page, size)));
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) VehicleStatus status,
+            @RequestParam(required = false) VehicleType vehicleType,
+            @RequestParam(required = false) FuelType fuelType,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDir) {
+        VehicleFilter filter = new VehicleFilter(search, status, vehicleType, fuelType);
+        return ResponseEntity.ok(PagedResponse.from(
+                vehicleService.getVehicles(page, size, sortBy, sortDir, filter)));
     }
 
     @GetMapping("/{id}")

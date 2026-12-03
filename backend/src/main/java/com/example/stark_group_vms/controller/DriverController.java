@@ -1,8 +1,10 @@
 package com.example.stark_group_vms.controller;
 
+import com.example.stark_group_vms.dto.DriverFilter;
 import com.example.stark_group_vms.dto.DriverResponse;
 import com.example.stark_group_vms.dto.PagedResponse;
 import com.example.stark_group_vms.entity.Driver;
+import com.example.stark_group_vms.enums.DriverStatus;
 import com.example.stark_group_vms.service.DriverService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -30,8 +32,14 @@ public class DriverController {
     @GetMapping
     public ResponseEntity<PagedResponse<DriverResponse>> getDrivers(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
-        return ResponseEntity.ok(PagedResponse.from(driverService.getDrivers(page, size)));
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) DriverStatus status,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String sortDir) {
+        DriverFilter filter = new DriverFilter(search, status);
+        return ResponseEntity.ok(PagedResponse.from(
+                driverService.getDrivers(page, size, sortBy, sortDir, filter)));
     }
 
     @GetMapping("/{id}")

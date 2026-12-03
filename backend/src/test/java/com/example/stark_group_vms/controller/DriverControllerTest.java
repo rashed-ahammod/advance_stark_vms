@@ -1,5 +1,6 @@
 package com.example.stark_group_vms.controller;
 
+import com.example.stark_group_vms.dto.DriverFilter;
 import com.example.stark_group_vms.dto.DriverResponse;
 import com.example.stark_group_vms.entity.Driver;
 import com.example.stark_group_vms.enums.DriverStatus;
@@ -10,6 +11,7 @@ import com.example.stark_group_vms.exception.ResourceNotFoundException;
 import com.example.stark_group_vms.service.DriverService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -69,7 +71,8 @@ class DriverControllerTest {
     void getDrivers_returnsPagedResponseJson() throws Exception {
         DriverResponse d = sampleDriverResponse();
         Page<DriverResponse> page = new PageImpl<>(List.of(d), PageRequest.of(0, 10), 1);
-        when(driverService.getDrivers(0, 10)).thenReturn(page);
+        when(driverService.getDrivers(eq(0), eq(10), any(), any(), any(DriverFilter.class)))
+                .thenReturn(page);
 
         mockMvc.perform(get("/api/drivers")
                         .param("page", "0")
@@ -80,6 +83,36 @@ class DriverControllerTest {
                 .andExpect(jsonPath("$.content[0].licenceNumber").value("DK-2019-0098765"))
                 .andExpect(jsonPath("$.hasNext").value(false))
                 .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    void getDrivers_passesSearchAndStatusToTheService() throws Exception {
+        Page<DriverResponse> page = new PageImpl<>(List.of(sampleDriverResponse()),
+                PageRequest.of(0, 10), 1);
+        ArgumentCaptor<DriverFilter> filter = ArgumentCaptor.forClass(DriverFilter.class);
+        when(driverService.getDrivers(eq(0), eq(10), eq("fullName"), eq("asc"), filter.capture()))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/drivers")
+                        .param("search", "Rahim")
+                        .param("status", "ACTIVE")
+                        .param("sortBy", "fullName")
+                        .param("sortDir", "asc"))
+                .andExpect(status().isOk());
+
+        org.junit.jupiter.api.Assertions.assertEquals("Rahim", filter.getValue().search());
+        org.junit.jupiter.api.Assertions.assertEquals(DriverStatus.ACTIVE,
+                filter.getValue().status());
+    }
+
+    @Test
+    void getDrivers_pageSizeAboveTheCap_returns400() throws Exception {
+        when(driverService.getDrivers(eq(0), eq(500), any(), any(), any(DriverFilter.class)))
+                .thenThrow(new IllegalArgumentException("Page size must not be greater than 100"));
+
+        mockMvc.perform(get("/api/drivers").param("size", "500"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Page size must not be greater than 100"));
     }
 
     @Test
