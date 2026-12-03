@@ -4,7 +4,9 @@
 
 ---
 
-## 1. Vehicle Fields & Schema
+## 1. Fields & Schema
+
+### 1.1 Vehicle
 
 | Field | Type | Required | Constraints / Default | Example |
 | :--- | :--- | :--- | :--- | :--- |
@@ -25,9 +27,29 @@
 
 ---
 
+### 1.2 Driver
+
+| Field | Type | Required | Constraints / Default | Example |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `Long` | Read-only | Auto-generated primary key | `1` |
+| `fullName` | `String` | **Yes** | Non-blank | `"Rahim Uddin"` |
+| `phone` | `String` | **Yes** | Unique (case-insensitive), non-blank | `"+8801711000000"` |
+| `licenceNumber` | `String` | **Yes** | Unique (case-insensitive), non-blank | `"DK-2019-0098765"` |
+| `licenceExpiryDate` | `LocalDate` | No | Nullable | `"2030-12-31"` |
+| `nationalId` | `String` | No | Nullable | `"1990123456789"` |
+| `dateOfBirth` | `LocalDate` | No | Nullable | `"1990-05-17"` |
+| `email` | `String` | No | Nullable, must be a valid address | `"rahim.uddin@example.com"` |
+| `address` | `String` | No | Nullable | `"House 12, Road 5, Dhanmondi, Dhaka"` |
+| `joiningDate` | `LocalDate` | No | Nullable | `"2021-03-01"` |
+| `status` | `Enum` (`DriverStatus`) | No | Defaults to `"ACTIVE"` (`ACTIVE`, `INACTIVE`, `ON_LEAVE`, `SUSPENDED`) | `"ACTIVE"` |
+| `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-12-04T09:00:00"` |
+| `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-12-04T09:00:00"` |
+
+---
+
 ## 2. API Endpoints
 
-All `/api/vehicles` endpoints require authentication. Send the JWT from
+Every endpoint below requires authentication. Send the JWT from
 `POST /api/auth/login` as `Authorization: Bearer <token>`; without it every
 request returns `401`. See section 7.
 
@@ -199,10 +221,109 @@ Empty response body.
 
 ---
 
+### 2.6 Get Paginated Drivers
+* **Method:** `GET`
+* **Endpoint:** `/api/drivers?page=0&size=10`
+* **Query Parameters:**
+  * `page` (optional, default `0`) — Zero-based page index
+  * `size` (optional, default `10`) — Number of items per page
+
+Drivers are returned newest first (`id DESC`) in the same `PagedResponse` shape
+as vehicles.
+
+#### Success Response (`200 OK`)
+```json
+{
+  "content": [
+    {
+      "id": 1,
+      "fullName": "Rahim Uddin",
+      "phone": "+8801711000000",
+      "licenceNumber": "DK-2019-0098765",
+      "licenceExpiryDate": "2030-12-31",
+      "nationalId": "1990123456789",
+      "dateOfBirth": "1990-05-17",
+      "email": "rahim.uddin@example.com",
+      "address": "House 12, Road 5, Dhanmondi, Dhaka",
+      "joiningDate": "2021-03-01",
+      "status": "ACTIVE",
+      "createdAt": "2026-12-04T09:00:00",
+      "updatedAt": "2026-12-04T09:00:00"
+    }
+  ],
+  "hasNext": false,
+  "totalElements": 1
+}
+```
+
+---
+
+### 2.7 Get Single Driver by ID
+* **Method:** `GET`
+* **Endpoint:** `/api/drivers/{id}`
+
+Returns the driver object at the top level, or `404 Not Found` with
+`"Driver not found with id: 99"` when no such driver exists.
+
+---
+
+### 2.8 Create Driver
+* **Method:** `POST`
+* **Endpoint:** `/api/drivers`
+
+`fullName`, `phone` and `licenceNumber` are required; everything else is
+optional. `phone` and `licenceNumber` are trimmed and must be unique
+case-insensitively, so posting `dk-2019-0098765` when `DK-2019-0098765` exists
+returns `409 Conflict`. Omitting `status` defaults it to `ACTIVE`.
+
+#### Example Request Body
+```json
+{
+  "fullName": "Rahim Uddin",
+  "phone": "+8801711000000",
+  "licenceNumber": "DK-2019-0098765",
+  "licenceExpiryDate": "2030-12-31",
+  "nationalId": "1990123456789",
+  "dateOfBirth": "1990-05-17",
+  "email": "rahim.uddin@example.com",
+  "address": "House 12, Road 5, Dhanmondi, Dhaka",
+  "joiningDate": "2021-03-01",
+  "status": "ACTIVE"
+}
+```
+
+#### Success Response (`201 Created`)
+The created driver, with `id`, `createdAt` and `updatedAt` filled in.
+
+---
+
+### 2.9 Update Driver
+* **Method:** `PUT`
+* **Endpoint:** `/api/drivers/{id}`
+
+A full replacement, like the vehicle update: every optional field absent from the
+body is cleared. `status` is the one exception — when it is omitted the current
+value is kept rather than nulled, because the column is non-nullable.
+
+#### Success Response (`200 OK`)
+The updated driver.
+
+---
+
+### 2.10 Delete Driver
+* **Method:** `DELETE`
+* **Endpoint:** `/api/drivers/{id}`
+
+#### Success Response (`204 No Content`)
+Empty response body.
+
+---
+
 ## 3. Error Responses
 
-### 3.1 Duplicate Vehicle Number (`409 Conflict`)
-Returned when creating or updating a vehicle with a `vehicleNumber` that already exists.
+### 3.1 Duplicate Resource (`409 Conflict`)
+Returned when creating or updating a resource whose natural key already exists:
+a vehicle's `vehicleNumber`, or a driver's `phone` or `licenceNumber`.
 ```json
 {
   "timestamp": "2026-11-12T09:00:00",
@@ -314,7 +435,7 @@ owns the database, so it needs no further grants:
 ```powershell
 $psql = "C:\Program Files\PostgreSQL\18\bin\psql.exe"
 & $psql -U postgres -h 127.0.0.1 -c "CREATE USER stark_vms WITH PASSWORD 'choose-a-password';"
-& $psql -U postgres -h 127.0.0.1 -c "CREATE DATABASE stark_group_vms OWNER stark_vms;"
+& $psql -U postgres -h 127.0.0.1 -c "CREATE DATABASE advance_stark_vms OWNER stark_vms;"
 ```
 
 Then store the credentials in the environment (new terminals pick these up; an
@@ -325,7 +446,7 @@ setx DB_USER "stark_vms"
 setx DB_PASSWORD "choose-a-password"
 ```
 
-Run `./gradlew bootRun`. With `ddl-auto=update`, Hibernate creates the `vehicles`
+Run `./gradlew bootRun`. With `ddl-auto=update`, Hibernate creates every
 table on first start, and the API is available at `http://localhost:9001/api`.
 
 If table creation fails with `permission denied for schema public`, grant it
@@ -344,8 +465,19 @@ CREATE UNIQUE INDEX IF NOT EXISTS ux_vehicles_vehicle_number_lower
   ON vehicles (LOWER(vehicle_number));
 ```
 
-Hibernate's `validate` does not inspect indexes, so this index is safe to add by
-hand and will not cause schema validation to fail.
+The same rule applies to every natural key added since. A driver's `phone` and
+`licence_number` are both compared case-insensitively by `DriverService`, so each
+needs its own functional index:
+
+```sql
+CREATE UNIQUE INDEX IF NOT EXISTS ux_drivers_phone_lower
+  ON drivers (LOWER(phone));
+CREATE UNIQUE INDEX IF NOT EXISTS ux_drivers_licence_number_lower
+  ON drivers (LOWER(licence_number));
+```
+
+Hibernate's `validate` does not inspect indexes, so these indexes are safe to add
+by hand and will not cause schema validation to fail.
 
 ### 5.3 Production schema
 
@@ -409,12 +541,48 @@ ALTER TABLE users ADD CONSTRAINT users_pkey PRIMARY KEY (id);
 ALTER TABLE users ADD CONSTRAINT uk_users_username UNIQUE (username);
 ```
 
+The `drivers` table holds the people who drive the fleet. `phone` and
+`licence_number` are natural keys and are both compared case-insensitively by the
+service layer, so each carries a functional unique index as described in section 5.2.
+
+```sql
+CREATE TABLE drivers (
+    id                  bigint                          NOT NULL,
+    full_name           character varying(255)          NOT NULL,
+    phone               character varying(255)          NOT NULL,
+    licence_number      character varying(255)          NOT NULL,
+    licence_expiry_date date,
+    national_id         character varying(255),
+    date_of_birth       date,
+    email               character varying(255),
+    address             character varying(255),
+    joining_date        date,
+    status              character varying(255)          NOT NULL,
+    created_at          timestamp(6) without time zone  NOT NULL,
+    updated_at          timestamp(6) without time zone  NOT NULL,
+    CONSTRAINT drivers_status_check CHECK (status::text = ANY (ARRAY['ACTIVE','INACTIVE','ON_LEAVE','SUSPENDED']::text[]))
+);
+
+ALTER TABLE drivers ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME drivers_id_seq START WITH 1 INCREMENT BY 1 CACHE 1
+);
+
+ALTER TABLE drivers ADD CONSTRAINT drivers_pkey PRIMARY KEY (id);
+ALTER TABLE drivers ADD CONSTRAINT uk_drivers_phone UNIQUE (phone);
+ALTER TABLE drivers ADD CONSTRAINT uk_drivers_licence_number UNIQUE (licence_number);
+
+CREATE UNIQUE INDEX ux_drivers_phone_lower
+    ON drivers (LOWER(phone));
+CREATE UNIQUE INDEX ux_drivers_licence_number_lower
+    ON drivers (LOWER(licence_number));
+```
+
 To regenerate it after an entity change, let Hibernate build the table locally with
 the `dev` profile and dump the structure again:
 
 ```powershell
 & "C:\Program Files\PostgreSQL\18\bin\pg_dump.exe" -U stark_vms --schema-only `
-    --no-owner --no-privileges -t vehicles stark_group_vms
+    --no-owner --no-privileges -t vehicles advance_stark_vms
 ```
 
 ---
