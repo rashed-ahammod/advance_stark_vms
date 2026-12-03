@@ -52,6 +52,19 @@ public class Vehicle {
 
     private Integer seatingCapacity;
 
+    /**
+     * The driver currently assigned to this vehicle, or null when nobody is.
+     * Assignment is changed only through the dedicated endpoints, never by a
+     * plain vehicle update.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "driver_id")
+    private Driver driver;
+
+    /**
+     * Kept in step with the assigned driver so existing clients that read the
+     * flat contact fields keep working. Free text while no driver is assigned.
+     */
     private String driverName;
 
     private String driverPhone;

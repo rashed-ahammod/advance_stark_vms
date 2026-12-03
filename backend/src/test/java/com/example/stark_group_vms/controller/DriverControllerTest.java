@@ -5,6 +5,7 @@ import com.example.stark_group_vms.entity.Driver;
 import com.example.stark_group_vms.enums.DriverStatus;
 import com.example.stark_group_vms.exception.DuplicateResourceException;
 import com.example.stark_group_vms.exception.GlobalExceptionHandler;
+import com.example.stark_group_vms.exception.ResourceInUseException;
 import com.example.stark_group_vms.exception.ResourceNotFoundException;
 import com.example.stark_group_vms.service.DriverService;
 import org.junit.jupiter.api.BeforeEach;
@@ -292,5 +293,18 @@ class DriverControllerTest {
 
         mockMvc.perform(delete("/api/drivers/1"))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void deleteDriver_assignedToVehicle_returns409() throws Exception {
+        org.mockito.Mockito.doThrow(new ResourceInUseException(
+                        "Driver 'Rahim Uddin' is assigned to vehicle 'DHA-METRO-GA-12-3456' and cannot be deleted"))
+                .when(driverService).deleteDriver(1L);
+
+        mockMvc.perform(delete("/api/drivers/1"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value(
+                        "Driver 'Rahim Uddin' is assigned to vehicle 'DHA-METRO-GA-12-3456' and cannot be deleted"));
     }
 }

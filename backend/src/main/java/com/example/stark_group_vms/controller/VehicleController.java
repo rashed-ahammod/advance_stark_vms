@@ -52,6 +52,18 @@ public class VehicleController {
         return ResponseEntity.ok(vehicleService.updateVehicle(id, vehicle));
     }
 
+    @PutMapping("/{vehicleId}/driver/{driverId}")
+    public ResponseEntity<VehicleResponse> assignDriver(
+            @PathVariable Long vehicleId,
+            @PathVariable Long driverId) {
+        return ResponseEntity.ok(vehicleService.assignDriver(vehicleId, driverId));
+    }
+
+    @DeleteMapping("/{vehicleId}/driver")
+    public ResponseEntity<VehicleResponse> unassignDriver(@PathVariable Long vehicleId) {
+        return ResponseEntity.ok(vehicleService.unassignDriver(vehicleId));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteVehicle(@PathVariable Long id) {
         vehicleService.deleteVehicle(id);

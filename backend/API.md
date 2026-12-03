@@ -19,8 +19,9 @@
 | `color` | `String` | No | Nullable | `"Silver"` |
 | `fuelType` | `Enum` (`FuelType`) | No | Nullable (`PETROL`, `DIESEL`, `OCTANE`, `CNG`, `LPG`, `HYBRID`, `ELECTRIC`) | `"HYBRID"` |
 | `seatingCapacity` | `Integer` | No | Nullable | `5` |
-| `driverName` | `String` | No | Nullable | `"Rahim Uddin"` |
-| `driverPhone` | `String` | No | Nullable | `"+8801711000000"` |
+| `driverId` | `Long` | Read-only | The assigned driver, or `null`. Changed only through section 2.11 / 2.12 | `7` |
+| `driverName` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"Rahim Uddin"` |
+| `driverPhone` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"+8801711000000"` |
 | `status` | `Enum` (`VehicleStatus`) | No | Defaults to `"AVAILABLE"` (`AVAILABLE`, `IN_USE`, `MAINTENANCE`, `INACTIVE`) | `"AVAILABLE"` |
 | `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-11-12T09:00:00"` |
 | `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-11-12T09:00:00"` |
@@ -74,6 +75,7 @@ request returns `401`. See section 7.
       "color": "Silver",
       "fuelType": "HYBRID",
       "seatingCapacity": 5,
+      "driverId": null,
       "driverName": "Rahim Uddin",
       "driverPhone": "+8801711000000",
       "status": "AVAILABLE",
@@ -104,6 +106,7 @@ request returns `401`. See section 7.
   "color": "Silver",
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
+  "driverId": null,
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
   "status": "AVAILABLE",
@@ -158,6 +161,7 @@ request returns `401`. See section 7.
   "color": "Silver",
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
+  "driverId": null,
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
   "status": "AVAILABLE",
@@ -202,6 +206,7 @@ request returns `401`. See section 7.
   "color": "Black",
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
+  "driverId": null,
   "driverName": "Karim Ahmed",
   "driverPhone": "+8801811000000",
   "status": "IN_USE",
@@ -209,6 +214,13 @@ request returns `401`. See section 7.
   "updatedAt": "2026-11-12T09:05:00"
 }
 ```
+
+---
+
+> **Note.** `PUT /api/vehicles/{id}` never changes the assignment. While a driver
+> is assigned, `driverName` and `driverPhone` in the body are ignored and the
+> stored values keep mirroring the driver record. They behave as ordinary
+> free-text fields only while no driver is assigned.
 
 ---
 
@@ -319,6 +331,63 @@ Empty response body.
 
 ---
 
+### 2.11 Assign a Driver to a Vehicle
+* **Method:** `PUT`
+* **Endpoint:** `/api/vehicles/{vehicleId}/driver/{driverId}`
+
+The assignment is a sub-resource, so there is no request body. The same call both
+assigns a driver to a vehicle that has none and replaces the one already there.
+
+On success the vehicle's `driverName` and `driverPhone` are overwritten from the
+driver record, so the flat fields and `driverId` can never disagree.
+
+Rules:
+
+| Situation | Result |
+| :--- | :--- |
+| Vehicle does not exist | `404` — `"Vehicle not found with id: {id}"` |
+| Driver does not exist | `404` — `"Driver not found with id: {id}"` |
+| Driver is not `ACTIVE` | `400` — `"Driver 'X' is SUSPENDED and cannot be assigned to a vehicle"` |
+| Driver already drives another vehicle | `409` — see section 3.5 |
+| Driver already drives **this** vehicle | `200` — treated as a no-op |
+
+#### Success Response (`200 OK`)
+```json
+{
+  "id": 1,
+  "vehicleNumber": "DHA-METRO-GA-12-3456",
+  "vehicleType": "CAR",
+  "brand": "Toyota",
+  "model": "Corolla",
+  "manufacturingYear": 2023,
+  "color": "Silver",
+  "fuelType": "HYBRID",
+  "seatingCapacity": 5,
+  "driverId": 7,
+  "driverName": "Rahim Uddin",
+  "driverPhone": "+8801711000000",
+  "status": "AVAILABLE",
+  "createdAt": "2026-12-04T09:00:00",
+  "updatedAt": "2026-12-04T09:10:00"
+}
+```
+
+---
+
+### 2.12 Remove a Vehicle's Driver
+* **Method:** `DELETE`
+* **Endpoint:** `/api/vehicles/{vehicleId}/driver`
+
+Releases the driver. Unlike the other `DELETE` endpoints this returns the updated
+vehicle rather than `204`, because the caller needs to see the cleared state.
+`driverId`, `driverName` and `driverPhone` all become `null`; the driver record
+itself is untouched and is free to be assigned elsewhere.
+
+#### Success Response (`200 OK`)
+The vehicle, with every driver field `null`.
+
+---
+
 ## 3. Error Responses
 
 ### 3.1 Duplicate Resource (`409 Conflict`)
@@ -393,6 +462,22 @@ A failed login returns the same status with a different message:
 ```
 The message is identical for an unknown username and a wrong password, so the
 response cannot be used to discover which usernames exist.
+
+---
+
+### 3.5 Resource In Use (`409 Conflict`)
+Returned when an operation would break an existing link between two records: a
+driver who already drives another vehicle, or deleting a driver who is still
+assigned. Release the assignment with `DELETE /api/vehicles/{vehicleId}/driver`
+first.
+```json
+{
+  "timestamp": "2026-12-04T09:00:00",
+  "status": 409,
+  "error": "Conflict",
+  "message": "Driver 'Rahim Uddin' is already assigned to vehicle 'DHA-METRO-GA-12-3456'"
+}
+```
 
 ---
 
@@ -500,6 +585,7 @@ CREATE TABLE vehicles (
     color              character varying(255),
     fuel_type          character varying(255),
     seating_capacity   integer,
+    driver_id          bigint,
     driver_name        character varying(255),
     driver_phone       character varying(255),
     status             character varying(255)          NOT NULL,
@@ -519,6 +605,14 @@ ALTER TABLE vehicles ADD CONSTRAINT uk_vehicles_vehicle_number UNIQUE (vehicle_n
 
 CREATE UNIQUE INDEX ux_vehicles_vehicle_number_lower
     ON vehicles (LOWER(vehicle_number));
+```
+
+`vehicles.driver_id` references `drivers.id`, so the `drivers` table below must be
+created before this foreign key is added:
+
+```sql
+ALTER TABLE vehicles ADD CONSTRAINT fk_vehicles_driver
+    FOREIGN KEY (driver_id) REFERENCES drivers (id);
 ```
 
 The `users` table holds login accounts. Passwords are stored only as BCrypt

@@ -4,8 +4,10 @@ import com.example.stark_group_vms.dto.DriverResponse;
 import com.example.stark_group_vms.entity.Driver;
 import com.example.stark_group_vms.enums.DriverStatus;
 import com.example.stark_group_vms.exception.DuplicateResourceException;
+import com.example.stark_group_vms.exception.ResourceInUseException;
 import com.example.stark_group_vms.exception.ResourceNotFoundException;
 import com.example.stark_group_vms.repository.DriverRepository;
+import com.example.stark_group_vms.repository.VehicleRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -17,9 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
 public class DriverService {
 
     private final DriverRepository driverRepository;
+    private final VehicleRepository vehicleRepository;
 
-    public DriverService(DriverRepository driverRepository) {
+    public DriverService(DriverRepository driverRepository,
+                         VehicleRepository vehicleRepository) {
         this.driverRepository = driverRepository;
+        this.vehicleRepository = vehicleRepository;
     }
 
     @Transactional(readOnly = true)
@@ -96,6 +101,15 @@ public class DriverService {
     @Transactional
     public void deleteDriver(Long id) {
         Driver existing = findEntityById(id);
+        // Deleting an assigned driver would leave the vehicle pointing at nobody,
+        // so the assignment has to be released deliberately first.
+        if (vehicleRepository.existsByDriverId(id)) {
+            String heldBy = vehicleRepository.findByDriverId(id)
+                    .map(vehicle -> vehicle.getVehicleNumber())
+                    .orElse("a vehicle");
+            throw new ResourceInUseException("Driver '" + existing.getFullName()
+                    + "' is assigned to vehicle '" + heldBy + "' and cannot be deleted");
+        }
         driverRepository.delete(existing);
     }
 

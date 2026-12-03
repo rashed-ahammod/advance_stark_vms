@@ -4,11 +4,19 @@ import com.example.stark_group_vms.entity.Vehicle;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
+import java.util.Optional;
+
 @Repository
 public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
 
     boolean existsByVehicleNumberIgnoreCase(String vehicleNumber);
 
     boolean existsByVehicleNumberIgnoreCaseAndIdNot(String vehicleNumber, Long id);
+
+    boolean existsByDriverId(Long driverId);
+
+    boolean existsByDriverIdAndIdNot(Long driverId, Long id);
+
+    Optional<Vehicle> findByDriverId(Long driverId);
 }
 

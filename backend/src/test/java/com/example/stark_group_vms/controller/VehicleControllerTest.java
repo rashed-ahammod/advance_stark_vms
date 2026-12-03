@@ -7,6 +7,7 @@ import com.example.stark_group_vms.enums.VehicleStatus;
 import com.example.stark_group_vms.enums.VehicleType;
 import com.example.stark_group_vms.exception.DuplicateResourceException;
 import com.example.stark_group_vms.exception.GlobalExceptionHandler;
+import com.example.stark_group_vms.exception.ResourceInUseException;
 import com.example.stark_group_vms.exception.ResourceNotFoundException;
 import com.example.stark_group_vms.service.VehicleService;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +59,7 @@ class VehicleControllerTest {
                 "Silver",
                 FuelType.HYBRID,
                 5,
+                null,
                 "Rahim Uddin",
                 "+8801711000000",
                 VehicleStatus.AVAILABLE,
@@ -226,6 +228,7 @@ class VehicleControllerTest {
                 "Black",
                 FuelType.HYBRID,
                 5,
+                null,
                 "Rahim Uddin",
                 "+8801711000000",
                 VehicleStatus.AVAILABLE,
@@ -250,6 +253,100 @@ class VehicleControllerTest {
                         .content(payload))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.color").value("Black"));
+    }
+
+    private VehicleResponse assignedVehicleResponse() {
+        return new VehicleResponse(
+                1L,
+                "DHA-METRO-GA-12-3456",
+                VehicleType.CAR,
+                "Toyota",
+                "Corolla",
+                2023,
+                "Silver",
+                FuelType.HYBRID,
+                5,
+                7L,
+                "Rahim Uddin",
+                "+8801711000000",
+                VehicleStatus.AVAILABLE,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+    }
+
+    @Test
+    void assignDriver_valid_returns200WithDriverId() throws Exception {
+        when(vehicleService.assignDriver(1L, 7L)).thenReturn(assignedVehicleResponse());
+
+        mockMvc.perform(put("/api/vehicles/1/driver/7"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.driverId").value(7))
+                .andExpect(jsonPath("$.driverName").value("Rahim Uddin"))
+                .andExpect(jsonPath("$.driverPhone").value("+8801711000000"));
+    }
+
+    @Test
+    void assignDriver_unknownDriver_returns404() throws Exception {
+        when(vehicleService.assignDriver(1L, 99L))
+                .thenThrow(new ResourceNotFoundException("Driver not found with id: 99"));
+
+        mockMvc.perform(put("/api/vehicles/1/driver/99"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Driver not found with id: 99"));
+    }
+
+    @Test
+    void assignDriver_driverAlreadyAssigned_returns409() throws Exception {
+        when(vehicleService.assignDriver(2L, 7L))
+                .thenThrow(new ResourceInUseException(
+                        "Driver 'Rahim Uddin' is already assigned to vehicle 'DHA-METRO-GA-12-3456'"));
+
+        mockMvc.perform(put("/api/vehicles/2/driver/7"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.message").value(
+                        "Driver 'Rahim Uddin' is already assigned to vehicle 'DHA-METRO-GA-12-3456'"));
+    }
+
+    @Test
+    void assignDriver_inactiveDriver_returns400() throws Exception {
+        when(vehicleService.assignDriver(1L, 8L))
+                .thenThrow(new IllegalArgumentException(
+                        "Driver 'Karim Mia' is SUSPENDED and cannot be assigned to a vehicle"));
+
+        mockMvc.perform(put("/api/vehicles/1/driver/8"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value(
+                        "Driver 'Karim Mia' is SUSPENDED and cannot be assigned to a vehicle"));
+    }
+
+    @Test
+    void unassignDriver_returns200WithClearedDriverFields() throws Exception {
+        when(vehicleService.unassignDriver(1L)).thenReturn(new VehicleResponse(
+                1L,
+                "DHA-METRO-GA-12-3456",
+                VehicleType.CAR,
+                "Toyota",
+                "Corolla",
+                2023,
+                "Silver",
+                FuelType.HYBRID,
+                5,
+                null,
+                null,
+                null,
+                VehicleStatus.AVAILABLE,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        ));
+
+        mockMvc.perform(delete("/api/vehicles/1/driver"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.driverId").doesNotExist())
+                .andExpect(jsonPath("$.driverName").doesNotExist())
+                .andExpect(jsonPath("$.driverPhone").doesNotExist());
     }
 
     @Test
