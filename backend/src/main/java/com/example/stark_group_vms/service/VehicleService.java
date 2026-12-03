@@ -28,11 +28,14 @@ public class VehicleService {
 
     private final VehicleRepository vehicleRepository;
     private final DriverRepository driverRepository;
+    private final VehicleDocumentService vehicleDocumentService;
 
     public VehicleService(VehicleRepository vehicleRepository,
-                          DriverRepository driverRepository) {
+                          DriverRepository driverRepository,
+                          VehicleDocumentService vehicleDocumentService) {
         this.vehicleRepository = vehicleRepository;
         this.driverRepository = driverRepository;
+        this.vehicleDocumentService = vehicleDocumentService;
     }
 
     private static final int MAX_PAGE_SIZE = 100;
@@ -199,6 +202,9 @@ public class VehicleService {
     @Transactional
     public void deleteVehicle(Long id) {
         Vehicle existing = findEntityById(id);
+        // The documents reference this vehicle, so they go first; otherwise the
+        // foreign key refuses the delete and the caller sees a bare conflict.
+        vehicleDocumentService.deleteAllForVehicle(id);
         vehicleRepository.delete(existing);
     }
 

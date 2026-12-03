@@ -9,7 +9,10 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.time.LocalDateTime;
 import java.util.Arrays;
@@ -119,6 +122,36 @@ public class GlobalExceptionHandler {
             return buildErrorResponse(HttpStatus.BAD_REQUEST, message, fieldErrors);
         }
         return buildErrorResponse(HttpStatus.BAD_REQUEST, "Invalid request payload or parameters", null);
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<Map<String, Object>> handleMissingParameter(
+            MissingServletRequestParameterException ex) {
+        String message = "Required parameter '" + ex.getParameterName() + "' is missing";
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        fieldErrors.put(ex.getParameterName(), message);
+        return buildErrorResponse(HttpStatus.BAD_REQUEST, message, fieldErrors);
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ResponseEntity<Map<String, Object>> handleMissingPart(
+            MissingServletRequestPartException ex) {
+        String message = "Required file part '" + ex.getRequestPartName() + "' is missing";
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        fieldErrors.put(ex.getRequestPartName(), message);
+        return buildErrorResponse(HttpStatus.BAD_REQUEST, message, fieldErrors);
+    }
+
+    /**
+     * The servlet container rejects an oversized upload before any controller runs,
+     * so without this the client would get an HTML error page instead of the
+     * documented envelope.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleUploadTooLarge(
+            MaxUploadSizeExceededException ex) {
+        return buildErrorResponse(HttpStatus.BAD_REQUEST,
+                "The uploaded file is larger than the server accepts", null);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

@@ -46,6 +46,26 @@
 | `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-12-04T09:00:00"` |
 | `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-12-04T09:00:00"` |
 
+### 1.3 Vehicle Document
+
+| Field | Type | Required | Constraints / Default | Example |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `Long` | Read-only | Auto-generated primary key | `5` |
+| `vehicleId` | `Long` | Read-only | The owning vehicle, taken from the path | `1` |
+| `documentType` | `Enum` (`DocumentType`) | **Yes** | `REGISTRATION`, `TAX_TOKEN`, `INSURANCE`, `FITNESS_CERTIFICATE`, `ROUTE_PERMIT`, `OTHER` | `"INSURANCE"` |
+| `documentNumber` | `String` | No | Nullable | `"INS-2026-0001"` |
+| `issueDate` | `LocalDate` | No | Nullable | `"2026-01-01"` |
+| `expiryDate` | `LocalDate` | No | Nullable; null means the paper does not expire | `"2027-01-01"` |
+| `fileName` | `String` | Read-only | Taken from the upload, stripped of any directory part | `"insurance.pdf"` |
+| `contentType` | `String` | Read-only | Taken from the upload | `"application/pdf"` |
+| `fileSize` | `Long` | Read-only | Bytes | `24576` |
+| `notes` | `String` | No | Nullable | `"Comprehensive cover"` |
+| `uploadedAt` | `LocalDateTime` | Read-only | Auto-set on upload | `"2026-12-04T09:00:00"` |
+| `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-12-04T09:00:00"` |
+
+A vehicle may hold several documents of the same type: renewing an insurance
+policy adds a document rather than replacing one, so the history is kept.
+
 ---
 
 ## 2. API Endpoints
@@ -507,6 +527,139 @@ The updated vehicle, in the usual vehicle shape.
 
 ---
 
+### 2.15 List a Vehicle's Documents
+* **Method:** `GET`
+* **Endpoint:** `/api/vehicles/{vehicleId}/documents?page=0&size=10`
+
+Ordered by soonest expiry first, with documents that never expire last, so the
+papers needing attention lead the list. `404` if the vehicle does not exist.
+
+#### Success Response (`200 OK`)
+```json
+{
+  "content": [
+    {
+      "id": 5,
+      "vehicleId": 1,
+      "documentType": "INSURANCE",
+      "documentNumber": "INS-2026-0001",
+      "issueDate": "2026-01-01",
+      "expiryDate": "2027-01-01",
+      "fileName": "insurance.pdf",
+      "contentType": "application/pdf",
+      "fileSize": 24576,
+      "notes": "Comprehensive cover",
+      "uploadedAt": "2026-12-04T09:00:00",
+      "updatedAt": "2026-12-04T09:00:00"
+    }
+  ],
+  "hasNext": false,
+  "totalElements": 1
+}
+```
+
+---
+
+### 2.16 Get a Single Document
+* **Method:** `GET`
+* **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
+
+Returns the description only. Every document path is scoped by vehicle, so
+asking for a document through a vehicle that does not own it is a `404` rather
+than someone else's record.
+
+---
+
+### 2.17 Upload a Document
+* **Method:** `POST`
+* **Endpoint:** `/api/vehicles/{vehicleId}/documents`
+* **Headers:** `Content-Type: multipart/form-data`
+
+| Part | Required | Notes |
+| :--- | :--- | :--- |
+| `file` | **Yes** | The document itself |
+| `documentType` | **Yes** | One of the `DocumentType` values |
+| `documentNumber` | No | |
+| `issueDate` | No | `YYYY-MM-DD` |
+| `expiryDate` | No | `YYYY-MM-DD`, not before `issueDate` |
+| `notes` | No | |
+
+Accepted file types are `application/pdf`, `image/jpeg` and `image/png`, up to
+**5 MB**. Both limits are configuration, not code: see `app.storage.*` in section
+4. Any directory part of the sent file name is stripped before it is stored.
+
+```bash
+curl -X POST http://localhost:9001/api/vehicles/1/documents   -H "Authorization: Bearer $TOKEN"   -F "file=@insurance.pdf;type=application/pdf"   -F "documentType=INSURANCE"   -F "documentNumber=INS-2026-0001"   -F "issueDate=2026-01-01"   -F "expiryDate=2027-01-01"
+```
+
+| Situation | Result |
+| :--- | :--- |
+| Vehicle does not exist | `404` |
+| `file` part missing | `400` — `"Required file part 'file' is missing"` |
+| `documentType` missing | `400` — `"Required parameter 'documentType' is missing"` |
+| Unknown `documentType` | `400` — lists the allowed values |
+| File type not allowed | `400` — `"Unsupported file type 'text/plain'. Allowed values: application/pdf, image/jpeg, image/png"` |
+| File over the limit | `400` — `"File is larger than the 5 MB limit"` |
+| `expiryDate` before `issueDate` | `400` — `"Expiry date must not be before the issue date"` |
+
+#### Success Response (`201 Created`)
+The stored document's description.
+
+---
+
+### 2.18 Download a Document's File
+* **Method:** `GET`
+* **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}/file`
+
+Returns the bytes exactly as uploaded, under the stored `Content-Type`, with
+
+```
+Content-Disposition: attachment; filename="insurance.pdf"; filename*=UTF-8''insurance.pdf
+```
+
+`Content-Disposition` is in the CORS exposed-headers list, so a browser client
+can read the file name on a cross-origin download.
+
+---
+
+### 2.19 Update a Document's Description
+* **Method:** `PUT`
+* **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
+* **Headers:** `Content-Type: application/json`
+
+Edits the description only; the stored file is never touched. To replace the
+file, delete the document and upload it again.
+
+```json
+{
+  "documentType": "INSURANCE",
+  "documentNumber": "INS-2026-RENEWED",
+  "issueDate": "2026-01-01",
+  "expiryDate": "2028-01-01",
+  "notes": "Renewed"
+}
+```
+
+#### Success Response (`200 OK`)
+The updated description, with `fileName`, `contentType` and `fileSize` unchanged.
+
+---
+
+### 2.20 Delete a Document
+* **Method:** `DELETE`
+* **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
+
+Removes the description and the stored bytes together.
+
+#### Success Response (`204 No Content`)
+Empty response body.
+
+> **Note.** Deleting a vehicle (section 2.5) deletes its documents and their files
+> first, so no orphan is left behind and the delete is not refused by the foreign
+> key.
+
+---
+
 ## 3. Error Responses
 
 ### 3.1 Duplicate Resource (`409 Conflict`)
@@ -643,6 +796,21 @@ The database is **PostgreSQL**. Configuration is split across three files in
 | `spring.jpa.show-sql` | `true` | `false` |
 
 Activate production with `SPRING_PROFILES_ACTIVE=prod`.
+
+Uploaded documents are stored in the database, so their size is capped in
+`application.properties`:
+
+| Property | Default | Purpose |
+| :--- | :--- | :--- |
+| `app.storage.max-file-size` | `5MB` (`MAX_DOCUMENT_SIZE`) | Largest document the application accepts |
+| `app.storage.allowed-content-types` | `application/pdf,image/jpeg,image/png` | Everything else is refused before a byte is stored |
+| `spring.servlet.multipart.max-file-size` | `10MB` | The servlet limit, kept above the application one on purpose |
+| `spring.servlet.multipart.max-request-size` | `12MB` | |
+
+The servlet limit is the higher of the two so that an oversized file is rejected
+by the application check, which answers with the documented `400` envelope, rather
+than by the container, whose error is blunter. A file that exceeds even the
+servlet limit still returns a `400` in the same shape.
 
 ---
 
@@ -810,6 +978,53 @@ CREATE UNIQUE INDEX ux_drivers_phone_lower
 CREATE UNIQUE INDEX ux_drivers_licence_number_lower
     ON drivers (LOWER(licence_number));
 ```
+
+Vehicle documents are split in two. `vehicle_documents` holds the description and
+is the table every listing reads; `vehicle_document_files` holds the bytes under
+the same id, so a listing never loads a single file.
+
+```sql
+CREATE TABLE vehicle_documents (
+    id              bigint                          NOT NULL,
+    vehicle_id      bigint                          NOT NULL,
+    document_type   character varying(255)          NOT NULL,
+    document_number character varying(255),
+    issue_date      date,
+    expiry_date     date,
+    file_name       character varying(255)          NOT NULL,
+    content_type    character varying(255)          NOT NULL,
+    file_size       bigint                          NOT NULL,
+    notes           character varying(255),
+    uploaded_at     timestamp(6) without time zone  NOT NULL,
+    updated_at      timestamp(6) without time zone  NOT NULL,
+    CONSTRAINT vehicle_documents_document_type_check CHECK (document_type::text = ANY (ARRAY['REGISTRATION','TAX_TOKEN','INSURANCE','FITNESS_CERTIFICATE','ROUTE_PERMIT','OTHER']::text[]))
+);
+
+ALTER TABLE vehicle_documents ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME vehicle_documents_id_seq START WITH 1 INCREMENT BY 1 CACHE 1
+);
+
+ALTER TABLE vehicle_documents ADD CONSTRAINT vehicle_documents_pkey PRIMARY KEY (id);
+ALTER TABLE vehicle_documents ADD CONSTRAINT fk_vehicle_documents_vehicle
+    FOREIGN KEY (vehicle_id) REFERENCES vehicles (id);
+
+CREATE TABLE vehicle_document_files (
+    id      bigint NOT NULL,
+    content bytea  NOT NULL
+);
+
+ALTER TABLE vehicle_document_files ADD CONSTRAINT vehicle_document_files_pkey PRIMARY KEY (id);
+ALTER TABLE vehicle_document_files ADD CONSTRAINT fk_vehicle_document_files_document
+    FOREIGN KEY (id) REFERENCES vehicle_documents (id);
+```
+
+`content` is `bytea`, not `oid`, and the entity is deliberately **not** annotated
+`@Lob`. On PostgreSQL `@Lob` on a byte array maps to an `oid` large object held
+outside the table: deleting the row leaves the object behind in `pg_largeobject`
+until someone runs `vacuumlo`, which is a storage leak with no visible symptom.
+This was caught during testing - two large objects survived deleting every
+document - so if this entity is ever changed, check the generated column is still
+`bytea`.
 
 To regenerate it after an entity change, let Hibernate build the table locally with
 the `dev` profile and dump the structure again:
