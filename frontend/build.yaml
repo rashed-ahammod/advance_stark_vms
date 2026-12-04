@@ -1,0 +1,13 @@
+# Codegen settings, kept here rather than repeated on every annotation.
+#
+# explicit_to_json matters: without it a model holding another model would be
+# written to JSON as the Dart object rather than a map, and the request body
+# would go out malformed. include_if_null keeps an untouched optional field out
+# of the body entirely, so the backend sees "not sent" rather than "set to null".
+targets:
+  $default:
+    builders:
+      json_serializable:
+        options:
+          explicit_to_json: true
+          include_if_null: false
