@@ -34,11 +34,21 @@ public interface MaintenanceRecordRepository extends JpaRepository<MaintenanceRe
 
     void deleteByVehicleId(Long vehicleId);
 
+    long countByVehicleId(Long vehicleId);
+
     long countByServiceDateGreaterThanEqual(LocalDate from);
 
     long countByNextServiceDateBetween(LocalDate from, LocalDate to);
 
     Optional<MaintenanceRecord> findTopByOrderByServiceDateDesc();
+
+    /**
+     * One vehicle's most recent service. Ordered by id as well as date, so two
+     * services entered for the same day resolve to the later-entered one - the
+     * same tie-break {@code MaintenanceService.dueBy} applies fleet-wide.
+     */
+    @EntityGraph(attributePaths = "vehicle")
+    Optional<MaintenanceRecord> findTopByVehicleIdOrderByServiceDateDescIdDesc(Long vehicleId);
 
     /**
      * The sums, and the one query a derived name cannot express. A sum cannot be
@@ -53,6 +63,10 @@ public interface MaintenanceRecordRepository extends JpaRepository<MaintenanceRe
     @Query("select coalesce(sum(record.cost), 0) from MaintenanceRecord record "
             + "where record.serviceDate >= :from")
     BigDecimal sumCostSince(@Param("from") LocalDate from);
+
+    @Query("select coalesce(sum(record.cost), 0) from MaintenanceRecord record "
+            + "where record.vehicle.id = :vehicleId")
+    BigDecimal sumCostForVehicle(@Param("vehicleId") Long vehicleId);
 
     /**
      * Services due by {@code until}, counting only each vehicle's **newest**

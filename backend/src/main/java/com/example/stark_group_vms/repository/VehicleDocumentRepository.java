@@ -50,6 +50,16 @@ public interface VehicleDocumentRepository extends JpaRepository<VehicleDocument
 
     long countByVehicleId(Long vehicleId);
 
+    long countByVehicleIdAndSupersededByIsNotNull(Long vehicleId);
+
+    /**
+     * One vehicle's current papers, all of them. A vehicle has a handful, so the
+     * overview reads them once and counts the buckets in Java rather than running
+     * a count query per bucket.
+     */
+    @EntityGraph(attributePaths = "vehicle")
+    List<VehicleDocument> findByVehicleIdAndSupersededByIsNull(Long vehicleId);
+
     void deleteByVehicleId(Long vehicleId);
 
     // The dashboard's expiry counts. Expressed as plain date comparisons, which is

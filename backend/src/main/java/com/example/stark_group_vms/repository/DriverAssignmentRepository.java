@@ -30,6 +30,8 @@ public interface DriverAssignmentRepository extends JpaRepository<DriverAssignme
 
     List<DriverAssignment> findByVehicleId(Long vehicleId);
 
+    long countByVehicleId(Long vehicleId);
+
     List<DriverAssignment> findByDriverId(Long driverId);
 
     void deleteByVehicleId(Long vehicleId);

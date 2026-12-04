@@ -98,6 +98,26 @@ public class AlertService {
     }
 
     /**
+     * One vehicle's share of the feed, worst first: its papers, its services, and
+     * the licence of whoever is holding it.
+     *
+     * <p>The feed is assembled for the whole fleet and then narrowed, rather than
+     * queried for one vehicle. That costs three fleet-wide date comparisons for a
+     * single vehicle's screen, and buys the only thing that matters here: there is
+     * one definition of an alert. A second, vehicle-scoped assembly is where the
+     * overview would quietly start disagreeing with the feed - over an archived
+     * paper, a superseded service plan, or the driver's licence, which belongs to
+     * the driver but is the vehicle's problem.
+     */
+    @Transactional(readOnly = true)
+    public List<FleetAlertResponse> getAlertsForVehicle(Long vehicleId) {
+        return collect(LocalDate.now()).stream()
+                .filter(alert -> vehicleId.equals(alert.vehicleId()))
+                .sorted(ORDER)
+                .toList();
+    }
+
+    /**
      * Worst first, then soonest. {@code severity} leads because an expired paper
      * is a different kind of problem from one expiring next week; within a
      * severity the oldest date is the one that has been waiting longest. The id is

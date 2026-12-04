@@ -20,12 +20,12 @@
 | `fuelType` | `Enum` (`FuelType`) | No | Nullable (`PETROL`, `DIESEL`, `OCTANE`, `CNG`, `LPG`, `HYBRID`, `ELECTRIC`) | `"HYBRID"` |
 | `seatingCapacity` | `Integer` | No | Nullable | `5` |
 | `currentOdometer` | `Integer` | No | Nullable, not negative. Kept on update when omitted; see below | `84500` |
-| `hasPhoto` | `boolean` | Read-only | Whether a photo has been uploaded. Set only by the photo endpoints (section 2.15) | `true` |
+| `hasPhoto` | `boolean` | Read-only | Whether a photo has been uploaded. Set only by the photo endpoints (section 2.16) | `true` |
 | `photoUpdatedAt` | `LocalDateTime` | Read-only | When the photo was last replaced, or `null` when there is none | `"2026-12-05T10:00:00"` |
-| `driverId` | `Long` | Read-only | The assigned driver, or `null`. Changed only through section 2.11 / 2.12 | `7` |
+| `driverId` | `Long` | Read-only | The assigned driver, or `null`. Changed only through section 2.12 / 2.13 | `7` |
 | `driverName` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"Rahim Uddin"` |
 | `driverPhone` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"+8801711000000"` |
-| `status` | `Enum` (`VehicleStatus`) | No | Defaults to `"AVAILABLE"` on create, kept on update when omitted. Changes obey the transition rules in section 2.18 (`AVAILABLE`, `IN_USE`, `MAINTENANCE`, `INACTIVE`) | `"AVAILABLE"` |
+| `status` | `Enum` (`VehicleStatus`) | No | Defaults to `"AVAILABLE"` on create, kept on update when omitted. Changes obey the transition rules in section 2.19 (`AVAILABLE`, `IN_USE`, `MAINTENANCE`, `INACTIVE`) | `"AVAILABLE"` |
 | `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-11-12T09:00:00"` |
 | `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-11-12T09:00:00"` |
 
@@ -39,7 +39,7 @@ It is kept up to date from two directions:
 
 | Route | Effect |
 | :--- | :--- |
-| Recording or correcting a service with an `odometerReading` (sections 2.29, 2.30) | Moves the vehicle's reading **forward only**. A reading at or below the current one is kept on the service and changes the vehicle not at all |
+| Recording or correcting a service with an `odometerReading` (sections 2.30, 2.31) | Moves the vehicle's reading **forward only**. A reading at or below the current one is kept on the service and changes the vehicle not at all |
 | `POST` or `PUT /api/vehicles/{id}` with `currentOdometer` | Sets it to exactly that, even if lower |
 
 Services are often entered out of order - a workshop slip from three months ago
@@ -76,7 +76,7 @@ was covered whether or not the paperwork survives; correct the vehicle instead.
 | `email` | `String` | No | Nullable, must be a valid address | `"rahim.uddin@example.com"` |
 | `address` | `String` | No | Nullable | `"House 12, Road 5, Dhanmondi, Dhaka"` |
 | `joiningDate` | `LocalDate` | No | Nullable | `"2021-03-01"` |
-| `hasPhoto` | `boolean` | Read-only | Whether a photo has been uploaded. Set only by the photo endpoints (section 2.16) | `true` |
+| `hasPhoto` | `boolean` | Read-only | Whether a photo has been uploaded. Set only by the photo endpoints (section 2.17) | `true` |
 | `photoUpdatedAt` | `LocalDateTime` | Read-only | When the photo was last replaced, or `null` when there is none | `"2026-12-05T10:00:00"` |
 | `status` | `Enum` (`DriverStatus`) | No | Defaults to `"ACTIVE"` on create, kept on update when omitted. Only an `ACTIVE` driver with an unexpired licence may be assigned to a vehicle (`ACTIVE`, `INACTIVE`, `ON_LEAVE`, `SUSPENDED`) | `"ACTIVE"` |
 | `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-12-04T09:00:00"` |
@@ -123,13 +123,13 @@ list of papers needing attention keeps naming one that was already dealt with.
 So:
 
 * Every document list returns the current papers, and `archived=true` returns the
-  archive instead (sections 2.19 and 2.26).
+  archive instead (sections 2.20 and 2.27).
 * The dashboard's document counts are of current papers only, with the replaced
-  ones reported separately as `archived` (section 2.33).
+  ones reported separately as `archived` (section 2.34).
 * An archived document still reports its real `expiryStatus`. It did lapse; it is
   simply no longer being asked about.
 
-Renewing is a single request, section 2.22. Nothing is ever archived as a
+Renewing is a single request, section 2.23. Nothing is ever archived as a
 side effect of an ordinary upload: uploading a second insurance without renewing
 leaves both current, which is right when a vehicle genuinely carries two.
 
@@ -193,7 +193,7 @@ assigning and releasing a driver, and are never edited.
 **There is no endpoint that creates, edits or deletes a spell.** A record that can
 be rewritten is not a record, and the value of this table is that it can be
 trusted when someone asks who was driving on the day of an accident or a fine.
-Spells appear and close as a side effect of sections 2.11 and 2.12:
+Spells appear and close as a side effect of sections 2.12 and 2.13:
 
 | Action | Effect on the history |
 | :--- | :--- |
@@ -205,7 +205,7 @@ Spells appear and close as a side effect of sections 2.11 and 2.12:
 | Deleting the driver | **Keeps** the spells, clearing `driverId` and leaving `driverName` |
 
 That last row is the one worth dwelling on. A driver who has held a vehicle cannot
-be deleted while they still hold it (section 2.10), but once released they can be -
+be deleted while they still hold it (section 2.11), but once released they can be -
 and erasing which vehicles they drove, or refusing to delete them ever again, are
 both wrong. So the reference goes and the recorded name stays: the history remains
 readable, and `search` still finds those spells by name even though no driver row
@@ -244,7 +244,7 @@ upload returns is exactly the one every later read reports.
 These are **not** the document limits. A document may be a PDF and may be 5 MB;
 a photo may be neither. Sharing one setting between them would mean a PDF could
 be uploaded as a vehicle's photograph. Both pairs are reported by
-`GET /api/meta` (section 2.35) so a client can check an upload before sending it.
+`GET /api/meta` (section 2.36) so a client can check an upload before sending it.
 
 Deleting a vehicle or a driver deletes its photo. Deleting the photo leaves the
 vehicle or driver untouched.
@@ -279,7 +279,7 @@ paper expiring today is a `WARNING`, and yesterday's is `CRITICAL`.
 
 **No message text.** The server does not say "Insurance expired 34 days ago".
 Wording an alert is presentation, exactly as turning `AC_SERVICE` into words is,
-and this API leaves that to the client throughout (see section 2.35). What is
+and this API leaves that to the client throughout (see section 2.36). What is
 here is everything a sentence needs: the kind, the urgency, who it is about, the
 date and the number of days. One `daysRemaining` renders both "14 days left" and
 "34 days overdue".
@@ -287,7 +287,7 @@ date and the number of days. One `daysRemaining` renders both "14 days left" and
 **A licence alert names the vehicle, when there is one.** A lapsed licence is
 paperwork while the driver is idle. While they are holding a vehicle it means
 that vehicle is on the road with nobody licensed to drive it - and this is a real
-case, because section 2.11 refuses to *assign* a driver with an expired licence
+case, because section 2.12 refuses to *assign* a driver with an expired licence
 but a licence can lapse the day after it was assigned. Likewise a document alert
 names whoever is driving on that paper.
 
@@ -353,7 +353,7 @@ message lists what was allowed.
 | `assigned` | `true` for vehicles that have a driver, `false` for those that do not |
 
 `assigned` is the list behind the dashboard's `vehicles.withDriver` and
-`vehicles.withoutDriver` counts (section 2.33). Omitting it does not narrow
+`vehicles.withoutDriver` counts (section 2.34). Omitting it does not narrow
 anything, which is not the same as `assigned=false`.
 
 `search` looks through `vehicleNumber`, `brand`, `model`, `color`, `driverName`
@@ -391,6 +391,8 @@ GET /api/vehicles?driverId=7
       "fuelType": "HYBRID",
       "seatingCapacity": 5,
       "currentOdometer": 84500,
+      "hasPhoto": true,
+      "photoUpdatedAt": "2026-12-05T10:00:00",
       "driverId": null,
       "driverName": "Rahim Uddin",
       "driverPhone": "+8801711000000",
@@ -423,6 +425,8 @@ GET /api/vehicles?driverId=7
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
   "currentOdometer": 84500,
+  "hasPhoto": true,
+  "photoUpdatedAt": "2026-12-05T10:00:00",
   "driverId": null,
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
@@ -442,9 +446,92 @@ GET /api/vehicles?driverId=7
 }
 ```
 
+> **Note.** For a detail screen, `GET /api/vehicles/{id}/overview` (section 2.3)
+> returns this same vehicle together with its driver, papers, services, history
+> and alerts in one request.
+
 ---
 
-### 2.3 Create Vehicle
+### 2.3 Vehicle Overview
+* **Method:** `GET`
+* **Endpoint:** `/api/vehicles/{vehicleId}/overview`
+
+Everything a vehicle's own screen shows, in one request: the vehicle, its driver,
+its papers, its services, its history of hands, and the alerts against it. The
+screen otherwise needs six requests whose answers arrive at different moments.
+
+**It replaces nothing.** A screen that needs the paged document list or the whole
+maintenance history still asks for those; this is what a detail view opens with.
+
+**Nothing in it is new.** Every nested object is the record the dedicated
+endpoint returns - the same vehicle as section 2.2, the same driver as 2.8, the
+same document as 2.21, the same maintenance record as 2.29, the same spell as
+2.15, the same alert as 2.35 - so a client renders them with the code it already
+has, and no field exists in two versions that could come to disagree.
+
+#### Success Response (`200 OK`)
+```json
+{
+  "asOf": "2026-12-05",
+  "vehicle": { "id": 1, "vehicleNumber": "DHA-METRO-GA-12-3456", "...": "as section 2.2" },
+  "driver": { "id": 7, "fullName": "Rahim Uddin", "...": "as section 2.8" },
+  "documents": {
+    "total": 4,
+    "expired": 1,
+    "expiringSoon": 1,
+    "valid": 1,
+    "noExpiry": 1,
+    "archived": 2,
+    "warningDays": 30,
+    "nextToExpire": { "id": 5, "documentType": "INSURANCE", "...": "as section 2.21" }
+  },
+  "maintenance": {
+    "totalRecords": 6,
+    "totalCost": 18500.50,
+    "lastService": { "id": 12, "serviceDate": "2026-11-30", "...": "as section 2.29" },
+    "nextServiceDate": "2026-12-30",
+    "daysUntilNextService": 25
+  },
+  "assignments": {
+    "total": 3,
+    "current": { "id": 9, "driverName": "Rahim Uddin", "...": "as section 2.15" }
+  },
+  "alerts": [
+    { "type": "DOCUMENT_EXPIRED", "severity": "CRITICAL", "...": "as section 2.35" }
+  ]
+}
+```
+
+| Field | Meaning |
+| :--- | :--- |
+| `asOf` | The date every section was judged against, read once per request so the licence, the papers and the services all describe the same day |
+| `driver` | The whole driver, licence status included, or `null` when nobody is assigned |
+| `documents.total` | The vehicle's **current** papers. `expired + expiringSoon + valid + noExpiry` equals it |
+| `documents.archived` | Papers a renewal replaced; counted, but not part of `total` - as on the dashboard |
+| `documents.nextToExpire` | The soonest to lapse of the dated papers, **expired ones included**: one that lapsed last month is more urgent than one lapsing next week, and a screen shows one line. `null` when no paper has an expiry date |
+| `maintenance.totalCost` | Every service ever recorded on this vehicle, summed |
+| `maintenance.lastService` | The most recent service, or `null` if it has never had one |
+| `maintenance.nextServiceDate` | The plan made at **that** service only. An older record's plan was superseded by the service that came after it - the rule in section 1.7 |
+| `maintenance.daysUntilNextService` | Negative once overdue; `null` when no plan was made |
+| `assignments.total` | Spells in this vehicle's history, the open one included |
+| `assignments.current` | The spell still running, or `null` when nobody is holding it |
+| `alerts` | This vehicle's share of section 2.35, worst first - **including the licence of whoever is holding it**, which belongs to the driver but is the vehicle's problem |
+
+The alerts are the fleet feed narrowed to this vehicle, not computed again. That
+is deliberate: a second, vehicle-scoped definition of an alert is exactly where
+this screen would start disagreeing with the dashboard - over an archived paper,
+a superseded service plan, or the driver's licence.
+
+#### Error Responses
+| Condition | Response |
+| :--- | :--- |
+| No such vehicle | `404` |
+| `POST`, `PUT` or `DELETE` on this path | `405` |
+| Missing or invalid token | `401` |
+
+---
+
+### 2.4 Create Vehicle
 * **Method:** `POST`
 * **Endpoint:** `/api/vehicles`
 * **Headers:** `Content-Type: application/json`
@@ -461,6 +548,8 @@ GET /api/vehicles?driverId=7
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
   "currentOdometer": 84500,
+  "hasPhoto": true,
+  "photoUpdatedAt": "2026-12-05T10:00:00",
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
   "status": "AVAILABLE"
@@ -480,6 +569,8 @@ GET /api/vehicles?driverId=7
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
   "currentOdometer": 84500,
+  "hasPhoto": true,
+  "photoUpdatedAt": "2026-12-05T10:00:00",
   "driverId": null,
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
@@ -491,7 +582,7 @@ GET /api/vehicles?driverId=7
 
 ---
 
-### 2.4 Update Vehicle
+### 2.5 Update Vehicle
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{id}`
 * **Headers:** `Content-Type: application/json`
@@ -508,6 +599,8 @@ GET /api/vehicles?driverId=7
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
   "currentOdometer": 84500,
+  "hasPhoto": true,
+  "photoUpdatedAt": "2026-12-05T10:00:00",
   "driverName": "Karim Ahmed",
   "driverPhone": "+8801811000000",
   "status": "IN_USE"
@@ -527,6 +620,8 @@ GET /api/vehicles?driverId=7
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
   "currentOdometer": 84500,
+  "hasPhoto": true,
+  "photoUpdatedAt": "2026-12-05T10:00:00",
   "driverId": null,
   "driverName": "Karim Ahmed",
   "driverPhone": "+8801811000000",
@@ -544,12 +639,12 @@ GET /api/vehicles?driverId=7
 > free-text fields only while no driver is assigned.
 >
 > A `status` in the body is applied through the same transition rules as section
-> 2.18, so an update cannot move a vehicle to a state the dedicated endpoint
+> 2.19, so an update cannot move a vehicle to a state the dedicated endpoint
 > would refuse. Omitting `status` keeps the stored value.
 
 ---
 
-### 2.5 Delete Vehicle
+### 2.6 Delete Vehicle
 * **Method:** `DELETE`
 * **Endpoint:** `/api/vehicles/{id}`
 
@@ -557,13 +652,13 @@ GET /api/vehicles?driverId=7
 Empty response body.
 
 > **Note.** Deleting a vehicle deletes everything that belongs to it: its
-> documents and their stored files (section 2.25), its maintenance history
-> (section 2.31) and its assignment spells (section 2.14), and its photo
-> (section 2.15). The drivers who held it are not touched.
+> documents and their stored files (section 2.26), its maintenance history
+> (section 2.32) and its assignment spells (section 2.15), and its photo
+> (section 2.16). The drivers who held it are not touched.
 
 ---
 
-### 2.6 Get Paginated Drivers
+### 2.7 Get Paginated Drivers
 * **Method:** `GET`
 * **Endpoint:** `/api/drivers?page=0&size=10`
 * **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
@@ -581,7 +676,7 @@ happens in the database. The boundaries are the ones in section 1.3, so a
 filtered list always agrees with the status each driver in it reports.
 
 `assigned` is the list behind the dashboard's `drivers.assigned` and
-`drivers.unassigned` counts (section 2.33): `assigned=false` is how a client
+`drivers.unassigned` counts (section 2.34): `assigned=false` is how a client
 finds the drivers who are free to take a vehicle. Omitting the parameter does not
 narrow anything, which is not the same as `assigned=false`.
 
@@ -622,6 +717,8 @@ Drivers are returned newest first (`id DESC`) by default, in the same
       "email": "rahim.uddin@example.com",
       "address": "House 12, Road 5, Dhanmondi, Dhaka",
       "joiningDate": "2021-03-01",
+      "hasPhoto": true,
+      "photoUpdatedAt": "2026-12-05T10:00:00",
       "status": "ACTIVE",
       "createdAt": "2026-12-04T09:00:00",
       "updatedAt": "2026-12-04T09:00:00"
@@ -634,7 +731,7 @@ Drivers are returned newest first (`id DESC`) by default, in the same
 
 ---
 
-### 2.7 Get Single Driver by ID
+### 2.8 Get Single Driver by ID
 * **Method:** `GET`
 * **Endpoint:** `/api/drivers/{id}`
 
@@ -643,7 +740,7 @@ Returns the driver object at the top level, or `404 Not Found` with
 
 ---
 
-### 2.8 Create Driver
+### 2.9 Create Driver
 * **Method:** `POST`
 * **Endpoint:** `/api/drivers`
 
@@ -664,6 +761,8 @@ returns `409 Conflict`. Omitting `status` defaults it to `ACTIVE`.
   "email": "rahim.uddin@example.com",
   "address": "House 12, Road 5, Dhanmondi, Dhaka",
   "joiningDate": "2021-03-01",
+  "hasPhoto": true,
+  "photoUpdatedAt": "2026-12-05T10:00:00",
   "status": "ACTIVE"
 }
 ```
@@ -675,7 +774,7 @@ The created driver, with `id`, `createdAt` and `updatedAt` filled in, and with
 
 ---
 
-### 2.9 Update Driver
+### 2.10 Update Driver
 * **Method:** `PUT`
 * **Endpoint:** `/api/drivers/{id}`
 
@@ -688,7 +787,7 @@ The updated driver.
 
 ---
 
-### 2.10 Delete Driver
+### 2.11 Delete Driver
 * **Method:** `DELETE`
 * **Endpoint:** `/api/drivers/{id}`
 
@@ -696,14 +795,14 @@ The updated driver.
 Empty response body.
 
 > **Note.** A driver who currently holds a vehicle cannot be deleted; release
-> them first (section 2.12). Deleting a released driver **keeps** their past
-> spells in the assignment history (section 2.14) with the recorded name intact
+> them first (section 2.13). Deleting a released driver **keeps** their past
+> spells in the assignment history (section 2.15) with the recorded name intact
 > and `driverId` cleared, so the record of who drove what survives the driver
-> record itself. Their photo goes with the record (section 2.16).
+> record itself. Their photo goes with the record (section 2.17).
 
 ---
 
-### 2.11 Assign a Driver to a Vehicle
+### 2.12 Assign a Driver to a Vehicle
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/driver/{driverId}`
 
@@ -749,6 +848,8 @@ Rules:
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
   "currentOdometer": 84500,
+  "hasPhoto": true,
+  "photoUpdatedAt": "2026-12-05T10:00:00",
   "driverId": 7,
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
@@ -758,14 +859,14 @@ Rules:
 }
 ```
 
-> **Note.** Assigning writes the assignment history (section 2.14): a new spell
+> **Note.** Assigning writes the assignment history (section 2.15): a new spell
 > opens, and any spell the vehicle's previous driver still had open is closed at
 > the same moment. Assigning the driver who already holds the vehicle changes
 > nothing and does **not** split the running spell in two.
 
 ---
 
-### 2.12 Remove a Vehicle's Driver
+### 2.13 Remove a Vehicle's Driver
 * **Method:** `DELETE`
 * **Endpoint:** `/api/vehicles/{vehicleId}/driver`
 
@@ -778,12 +879,12 @@ itself is untouched and is free to be assigned elsewhere.
 The vehicle, with every driver field `null`.
 
 > **Note.** Releasing closes the vehicle's running spell in the assignment
-> history (section 2.14), which is what turns it into a readable record of
+> history (section 2.15), which is what turns it into a readable record of
 > dates rather than a list of current assignments.
 
 ---
 
-### 2.13 A Driver's Vehicle
+### 2.14 A Driver's Vehicle
 * **Method:** `GET`
 * **Endpoint:** `/api/drivers/{driverId}/vehicle`
 
@@ -803,7 +904,7 @@ answer is "none", which is an ordinary state rather than an error. A client can
 tell the two apart from the status code alone, without reading an error body.
 
 To go the other way - the drivers who are free to take a vehicle - use
-`GET /api/drivers?assigned=false` (section 2.6).
+`GET /api/drivers?assigned=false` (section 2.7).
 
 #### Success Response (`200 OK`)
 ```json
@@ -818,6 +919,8 @@ To go the other way - the drivers who are free to take a vehicle - use
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
   "currentOdometer": 84500,
+  "hasPhoto": true,
+  "photoUpdatedAt": "2026-12-05T10:00:00",
   "driverId": 7,
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
@@ -829,14 +932,14 @@ To go the other way - the drivers who are free to take a vehicle - use
 
 ---
 
-### 2.14 Assignment History
+### 2.15 Assignment History
 * **Method:** `GET`
 * **Endpoint:** `/api/assignments`
 
 Who held which vehicle, and when. One row per spell; the whole fleet in one
 list, narrowed by the filters below. **Read-only** - `POST`, `PUT` and `DELETE`
 on this path return `405 Method Not Allowed`. Spells are written by sections
-2.11 and 2.12; see section 1.5 for the full table of what writes and closes
+2.12 and 2.13; see section 1.5 for the full table of what writes and closes
 them.
 
 #### Query Parameters
@@ -906,7 +1009,7 @@ has been deleted; the name stays, so the history still reads.
 
 ---
 
-### 2.15 A Vehicle's Photo
+### 2.16 A Vehicle's Photo
 * **Endpoint:** `/api/vehicles/{vehicleId}/photo`
 
 One path, three methods. Unlike the other sections this one covers all three,
@@ -983,17 +1086,17 @@ The vehicle itself is untouched; only the picture goes.
 
 ---
 
-### 2.16 A Driver's Photo
+### 2.17 A Driver's Photo
 * **Endpoint:** `/api/drivers/{driverId}/photo`
 
-Identical to section 2.15 in every respect - the same three methods, the same
+Identical to section 2.16 in every respect - the same three methods, the same
 parts, the same limits and the same responses, with `Driver` in place of
 `Vehicle` in the messages. The validation is literally the same code, so the two
 cannot come to accept different files.
 
 ---
 
-### 2.17 Get a Vehicle's Status
+### 2.18 Get a Vehicle's Status
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/status`
 
@@ -1013,7 +1116,7 @@ client can render a status control without hard-coding the rules.
 
 ---
 
-### 2.18 Change a Vehicle's Status
+### 2.19 Change a Vehicle's Status
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/status/{status}`
 
@@ -1047,7 +1150,7 @@ The updated vehicle, in the usual vehicle shape.
 
 ---
 
-### 2.19 List a Vehicle's Documents
+### 2.20 List a Vehicle's Documents
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents?page=0&size=10`
 
@@ -1059,7 +1162,7 @@ papers needing attention lead the list. `404` if the vehicle does not exist.
 | `archived` | Returns |
 | :--- | :--- |
 | omitted, or `false` | The vehicle's **current** papers |
-| `true` | The archive: papers a renewal replaced (section 2.22) |
+| `true` | The archive: papers a renewal replaced (section 2.23) |
 
 Unlike every other filter in this API, omitting `archived` does narrow the list -
 it is `false` by default rather than "do not narrow". That is deliberate: a paper
@@ -1101,7 +1204,7 @@ With `archived=true` the same shape comes back with `archived` true and
 
 ---
 
-### 2.20 Get a Single Document
+### 2.21 Get a Single Document
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
 
@@ -1111,7 +1214,7 @@ than someone else's record.
 
 ---
 
-### 2.21 Upload a Document
+### 2.22 Upload a Document
 * **Method:** `POST`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents`
 * **Headers:** `Content-Type: multipart/form-data`
@@ -1148,7 +1251,7 @@ The stored document's description.
 
 ---
 
-### 2.22 Renew a Document
+### 2.23 Renew a Document
 * **Method:** `POST`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}/renew`
 * **Headers:** `Content-Type: multipart/form-data`
@@ -1171,7 +1274,7 @@ definition, so the type is taken from the document being replaced; sending one i
 ignored rather than honoured, which is the point - it cannot be answered wrongly
 and turn an insurance renewal into a registration.
 
-The file limits are the ones in section 2.21, and they are checked before anything
+The file limits are the ones in section 2.22, and they are checked before anything
 is written, so a refused renewal leaves neither a new document nor an orphaned
 file behind.
 
@@ -1184,7 +1287,7 @@ curl -X POST http://localhost:9001/api/vehicles/1/documents/4/renew   -H "Author
 | Vehicle or document does not exist | `404` |
 | The document was already renewed | `409` - `"Document 4 was already renewed by document 5; renew that one instead"` |
 | `file` part missing | `400` - `"Required file part 'file' is missing"` |
-| File type or size not allowed | `400` - as in section 2.21 |
+| File type or size not allowed | `400` - as in section 2.22 |
 | `expiryDate` before `issueDate` | `400` - `"Expiry date must not be before the issue date"` |
 
 Renewing an already renewed paper is refused rather than quietly allowed, because
@@ -1197,14 +1300,14 @@ The **new** document, with `archived` false and `supersededById` null. Fetching 
 old one afterwards shows `archived` true and `supersededById` pointing at this new
 id.
 
-**Deleting a renewal.** If the new document is deleted (section 2.25), the paper it
+**Deleting a renewal.** If the new document is deleted (section 2.26), the paper it
 replaced becomes current again. Without that, deleting a renewal would leave the
 vehicle with an archived paper and no current one of that kind - worse than before
 the renewal, and invisible in every list.
 
 ---
 
-### 2.23 Download a Document's File
+### 2.24 Download a Document's File
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}/file`
 
@@ -1219,7 +1322,7 @@ can read the file name on a cross-origin download.
 
 ---
 
-### 2.24 Update a Document's Description
+### 2.25 Update a Document's Description
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
 * **Headers:** `Content-Type: application/json`
@@ -1242,7 +1345,7 @@ The updated description, with `fileName`, `contentType` and `fileSize` unchanged
 
 ---
 
-### 2.25 Delete a Document
+### 2.26 Delete a Document
 * **Method:** `DELETE`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
 
@@ -1251,19 +1354,19 @@ Removes the description and the stored bytes together.
 #### Success Response (`204 No Content`)
 Empty response body.
 
-> **Note.** Deleting a vehicle (section 2.5) deletes its documents and their files
+> **Note.** Deleting a vehicle (section 2.6) deletes its documents and their files
 > first, so no orphan is left behind and the delete is not refused by the foreign
 > key.
 
 ---
 
-### 2.26 List Documents Across the Fleet
+### 2.27 List Documents Across the Fleet
 * **Method:** `GET`
 * **Endpoint:** `/api/documents?page=0&size=10`
 
 Read-only, and the one place that answers "what is about to lapse" without
 walking every vehicle. Creating, changing and deleting a document stay on the
-vehicle that owns it (sections 2.21, 2.24, 2.25).
+vehicle that owns it (sections 2.22, 2.25, 2.26).
 
 * **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
   plus the filters below.
@@ -1331,7 +1434,7 @@ GET /api/documents?search=DHA-METRO&sortBy=vehicleNumber&sortDir=asc
 
 ---
 
-### 2.27 A Vehicle's Maintenance History
+### 2.28 A Vehicle's Maintenance History
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance?page=0&size=10`
 * **Query Parameters:** `page`, `size`, `sortBy`, `sortDir`
@@ -1366,7 +1469,7 @@ if the vehicle does not exist.
 
 ---
 
-### 2.28 Get a Single Maintenance Record
+### 2.29 Get a Single Maintenance Record
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
@@ -1375,7 +1478,7 @@ is a `404`.
 
 ---
 
-### 2.29 Record Maintenance
+### 2.30 Record Maintenance
 * **Method:** `POST`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance`
 * **Headers:** `Content-Type: application/json`
@@ -1414,18 +1517,18 @@ The stored record.
 
 ---
 
-### 2.30 Update a Maintenance Record
+### 2.31 Update a Maintenance Record
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
 A full replacement of the record's own fields; the vehicle it belongs to never
-changes. The same validation as section 2.29 applies, and correcting
+changes. The same validation as section 2.30 applies, and correcting
 `odometerReading` upward moves the vehicle's `currentOdometer` with it - correcting
 it downward does not pull the vehicle back.
 
 ---
 
-### 2.31 Delete a Maintenance Record
+### 2.32 Delete a Maintenance Record
 * **Method:** `DELETE`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
@@ -1436,18 +1539,18 @@ Deleting a record does **not** lower the vehicle's `currentOdometer`. The distan
 was covered whether or not the paperwork survives; correct the vehicle through
 `PUT /api/vehicles/{id}` instead.
 
-> **Note.** Deleting a vehicle (section 2.5) deletes its maintenance history and
+> **Note.** Deleting a vehicle (section 2.6) deletes its maintenance history and
 > its documents first, so the foreign keys do not refuse the delete.
 
 ---
 
-### 2.32 List Maintenance Across the Fleet
+### 2.33 List Maintenance Across the Fleet
 * **Method:** `GET`
 * **Endpoint:** `/api/maintenance?page=0&size=10`
 
 Read-only, for the questions that span the fleet: what one workshop has handled
 this quarter, every brake job this year, what a vehicle has cost. Recording and
-editing stay on the vehicle (sections 2.29 to 2.31).
+editing stay on the vehicle (sections 2.30 to 2.32).
 
 * **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
   plus the filters below.
@@ -1480,7 +1583,7 @@ GET /api/maintenance?vehicleId=7
 
 ---
 
-### 2.33 Dashboard Summary
+### 2.34 Dashboard Summary
 * **Method:** `GET`
 * **Endpoint:** `/api/dashboard/summary`
 
@@ -1492,7 +1595,7 @@ figure here can drift away from the rows it describes.
 `asOf` is the date every section was computed against, read once per request so
 the document, maintenance and expiry figures all describe the same day.
 
-The figures here are counts; `GET /api/dashboard/alerts` (section 2.34) is the
+The figures here are counts; `GET /api/dashboard/alerts` (section 2.35) is the
 same problems listed one by one. Both are built from the same queries and the
 same windows, so a badge and the list behind it cannot disagree.
 
@@ -1570,7 +1673,7 @@ same windows, so a badge and the list behind it cannot disagree.
 `assigned` is counted from the vehicles, not from a flag on the driver, so it
 cannot disagree with `vehicles.withDriver`. Both figures are one request away from
 the drivers behind them: `GET /api/drivers?assigned=false` lists the drivers free
-to take a vehicle (section 2.6).
+to take a vehicle (section 2.7).
 
 **`drivers.licences`**
 
@@ -1582,7 +1685,7 @@ to take a vehicle (section 2.6).
 Counted with the same boundaries a single driver's licence is judged against, so
 each figure matches `GET /api/drivers?licenceExpiryStatus=...` exactly.
 `expired` is the one to act on first: those drivers cannot be assigned to a
-vehicle at all (section 2.11).
+vehicle at all (section 2.12).
 
 **`documents`**
 
@@ -1590,7 +1693,7 @@ vehicle at all (section 2.11).
 | :--- | :--- |
 | `total` | The **current** documents: those no renewal has replaced |
 | `expired`, `expiringSoon`, `valid`, `noExpiry` | One per `DocumentExpiryStatus`; these add up to `total` |
-| `archived` | Papers a renewal replaced (section 2.22). The whole table is `total + archived` |
+| `archived` | Papers a renewal replaced (section 2.23). The whole table is `total + archived` |
 | `warningDays` | The window `expiringSoon` uses, so a client can label it honestly |
 
 Only current papers are counted. A renewed insurance did expire, but it is not a
@@ -1624,7 +1727,7 @@ is `null` because there is no date to report.
 
 ---
 
-### 2.34 Alerts Feed
+### 2.35 Alerts Feed
 * **Method:** `GET`
 * **Endpoint:** `/api/dashboard/alerts`
 
@@ -1722,7 +1825,7 @@ error.
 
 ---
 
-### 2.35 API Metadata
+### 2.36 API Metadata
 * **Method:** `GET`
 * **Endpoint:** `/api/meta`
 
@@ -1783,12 +1886,12 @@ after logging in and keeps it for the session.
 ```
 
 The `sortableFields` lists are abbreviated above; each is the full set from that
-list's own section (2.1, 2.6, 2.14, 2.26, 2.32), sorted alphabetically - the same order
+list's own section (2.1, 2.7, 2.15, 2.27, 2.33), sorted alphabetically - the same order
 the error for a rejected `sortBy` lists them in.
 
 **`vehicleStatusTransitions`** is the whole matrix, for deciding which controls a
 screen offers in general. For one vehicle, `GET /api/vehicles/{id}/status`
-(section 2.17) answers the same question about its current state and is the one to
+(section 2.18) answers the same question about its current state and is the one to
 use before offering a move.
 
 **`limits`** is what a client checks against before sending, rather than after
