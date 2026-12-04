@@ -55,6 +55,16 @@ public class Driver {
     @Column(nullable = false)
     private DriverStatus status;
 
+    /**
+     * When the photo was last uploaded, or null when there is none. The bytes live
+     * in a table of their own; this column is here so a list can say whether a
+     * photo exists without reading one, and so a client can bust its own cache
+     * after a replacement by appending the value to the photo URL.
+     *
+     * <p>Written only by the photo endpoints, never by a create or update body.
+     */
+    private LocalDateTime photoUpdatedAt;
+
     @Setter(AccessLevel.NONE)
     @CreationTimestamp
     @Column(updatable = false)

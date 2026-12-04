@@ -21,6 +21,8 @@ public record DriverResponse(
         String email,
         String address,
         LocalDate joiningDate,
+        boolean hasPhoto,
+        LocalDateTime photoUpdatedAt,
         DriverStatus status,
         LocalDateTime createdAt,
         LocalDateTime updatedAt
@@ -48,6 +50,8 @@ public record DriverResponse(
                 driver.getEmail(),
                 driver.getAddress(),
                 driver.getJoiningDate(),
+                driver.getPhotoUpdatedAt() != null,
+                driver.getPhotoUpdatedAt(),
                 driver.getStatus(),
                 driver.getCreatedAt(),
                 driver.getUpdatedAt()

@@ -31,15 +31,18 @@ public class DriverService {
     private final VehicleRepository vehicleRepository;
     private final DocumentProperties documentProperties;
     private final AssignmentService assignmentService;
+    private final PhotoService photoService;
 
     public DriverService(DriverRepository driverRepository,
                          VehicleRepository vehicleRepository,
                          DocumentProperties documentProperties,
-                         AssignmentService assignmentService) {
+                         AssignmentService assignmentService,
+                         PhotoService photoService) {
         this.driverRepository = driverRepository;
         this.vehicleRepository = vehicleRepository;
         this.documentProperties = documentProperties;
         this.assignmentService = assignmentService;
+        this.photoService = photoService;
     }
 
     /**
@@ -140,6 +143,8 @@ public class DriverService {
         driver.setId(null);
         driver.setPhone(normalizedPhone);
         driver.setLicenceNumber(normalizedLicence);
+        // A photo exists only because one was uploaded; see VehicleService.createVehicle.
+        driver.setPhotoUpdatedAt(null);
         if (driver.getStatus() == null) {
             driver.setStatus(DriverStatus.ACTIVE);
         }
@@ -193,6 +198,7 @@ public class DriverService {
         // The driver's spells in the history stay, with the reference cleared and
         // the recorded name kept, so which vehicles they held is not erased.
         assignmentService.detachDriver(id);
+        photoService.deleteDriverPhotoIfPresent(id);
         driverRepository.delete(existing);
     }
 

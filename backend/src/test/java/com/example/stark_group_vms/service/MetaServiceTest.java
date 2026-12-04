@@ -1,6 +1,7 @@
 package com.example.stark_group_vms.service;
 
 import com.example.stark_group_vms.config.DocumentProperties;
+import com.example.stark_group_vms.config.PhotoProperties;
 import com.example.stark_group_vms.config.StorageProperties;
 import com.example.stark_group_vms.dto.MetaResponse;
 import com.example.stark_group_vms.dto.MetaResponse.ListMeta;
@@ -31,13 +32,15 @@ class MetaServiceTest {
 
     private StorageProperties storageProperties;
     private DocumentProperties documentProperties;
+    private PhotoProperties photoProperties;
     private MetaService metaService;
 
     @BeforeEach
     void setUp() {
         storageProperties = new StorageProperties();
         documentProperties = new DocumentProperties();
-        metaService = new MetaService(storageProperties, documentProperties);
+        photoProperties = new PhotoProperties();
+        metaService = new MetaService(storageProperties, documentProperties, photoProperties);
     }
 
     private static List<String> names(Enum<?>[] values) {
@@ -132,6 +135,8 @@ class MetaServiceTest {
         storageProperties.setMaxFileSize(DataSize.ofMegabytes(2));
         storageProperties.setAllowedContentTypes(List.of("application/pdf"));
         documentProperties.setExpiryWarningDays(7);
+        photoProperties.setMaxFileSize(DataSize.ofKilobytes(512));
+        photoProperties.setAllowedContentTypes(List.of("image/jpeg"));
 
         MetaResponse.Limits limits = metaService.getMeta().limits();
 
@@ -139,6 +144,11 @@ class MetaServiceTest {
         assertEquals("2 MB", limits.maxDocumentSize());
         assertEquals(List.of("application/pdf"), limits.allowedDocumentContentTypes());
         assertEquals(7, limits.documentExpiryWarningDays());
+
+        // The photo limits are their own, not the document ones: a client that
+        // checked an upload against the wrong pair would be refused by the server.
+        assertEquals(512L * 1024, limits.maxPhotoSizeBytes());
+        assertEquals(List.of("image/jpeg"), limits.allowedPhotoContentTypes());
     }
 
     @Test

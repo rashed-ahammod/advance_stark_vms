@@ -1,6 +1,7 @@
 package com.example.stark_group_vms.service;
 
 import com.example.stark_group_vms.config.DocumentProperties;
+import com.example.stark_group_vms.config.PhotoProperties;
 import com.example.stark_group_vms.config.StorageProperties;
 import com.example.stark_group_vms.dto.MetaResponse;
 import com.example.stark_group_vms.dto.MetaResponse.Enums;
@@ -33,11 +34,14 @@ public class MetaService {
 
     private final StorageProperties storageProperties;
     private final DocumentProperties documentProperties;
+    private final PhotoProperties photoProperties;
 
     public MetaService(StorageProperties storageProperties,
-                       DocumentProperties documentProperties) {
+                       DocumentProperties documentProperties,
+                       PhotoProperties photoProperties) {
         this.storageProperties = storageProperties;
         this.documentProperties = documentProperties;
+        this.photoProperties = photoProperties;
     }
 
     public MetaResponse getMeta() {
@@ -103,6 +107,9 @@ public class MetaService {
                 storageProperties.getMaxFileSize().toBytes(),
                 storageProperties.getMaxFileSize().toMegabytes() + " MB",
                 storageProperties.getAllowedContentTypes(),
+                photoProperties.getMaxFileSize().toBytes(),
+                photoProperties.getMaxFileSize().toMegabytes() + " MB",
+                photoProperties.getAllowedContentTypes(),
                 documentProperties.getExpiryWarningDays());
     }
 

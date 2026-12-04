@@ -11,11 +11,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import com.example.stark_group_vms.enums.DocumentExpiryStatus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -29,13 +31,15 @@ class DriverServiceTest {
     private DriverRepository driverRepository;
     private DriverService driverService;
     private AssignmentService assignmentService;
+    private PhotoService photoService;
 
     @BeforeEach
     void setUp() {
         driverRepository = mock(DriverRepository.class);
         assignmentService = mock(AssignmentService.class);
+        photoService = mock(PhotoService.class);
         driverService = new DriverService(driverRepository, mock(VehicleRepository.class),
-                new DocumentProperties(), assignmentService);
+                new DocumentProperties(), assignmentService, photoService);
         when(driverRepository.save(any(Driver.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -105,7 +109,8 @@ class DriverServiceTest {
         DocumentProperties sevenDays = new DocumentProperties();
         sevenDays.setExpiryWarningDays(7);
         DriverService service = new DriverService(driverRepository,
-                mock(VehicleRepository.class), sevenDays, assignmentService);
+                mock(VehicleRepository.class), sevenDays, assignmentService,
+                mock(PhotoService.class));
         Driver body = body();
         body.setLicenceExpiryDate(LocalDate.now().plusDays(10));
 
@@ -140,6 +145,19 @@ class DriverServiceTest {
         driverService.deleteDriver(5L);
 
         verify(assignmentService).detachDriver(5L);
+        verify(photoService).deleteDriverPhotoIfPresent(5L);
         verify(driverRepository).delete(existing);
+    }
+
+    /** See {@code VehicleServiceTest.createVehicle_cannotClaimAPhotoThroughTheBody}. */
+    @Test
+    void createDriver_cannotClaimAPhotoThroughTheBody() {
+        Driver body = body();
+        body.setPhotoUpdatedAt(LocalDateTime.now());
+
+        DriverResponse created = driverService.createDriver(body);
+
+        assertFalse(created.hasPhoto());
+        assertNull(created.photoUpdatedAt());
     }
 }

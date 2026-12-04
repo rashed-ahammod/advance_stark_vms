@@ -33,17 +33,20 @@ public class VehicleService {
     private final VehicleDocumentService vehicleDocumentService;
     private final MaintenanceService maintenanceService;
     private final AssignmentService assignmentService;
+    private final PhotoService photoService;
 
     public VehicleService(VehicleRepository vehicleRepository,
                           DriverRepository driverRepository,
                           VehicleDocumentService vehicleDocumentService,
                           MaintenanceService maintenanceService,
-                          AssignmentService assignmentService) {
+                          AssignmentService assignmentService,
+                          PhotoService photoService) {
         this.vehicleRepository = vehicleRepository;
         this.driverRepository = driverRepository;
         this.vehicleDocumentService = vehicleDocumentService;
         this.maintenanceService = maintenanceService;
         this.assignmentService = assignmentService;
+        this.photoService = photoService;
     }
 
     public static final int MAX_PAGE_SIZE = 100;
@@ -125,6 +128,9 @@ public class VehicleService {
         // A driver is attached only through PUT /api/vehicles/{id}/driver/{driverId},
         // so that the assignment rules cannot be bypassed by the create body.
         vehicle.setDriver(null);
+        // Likewise: a photo exists only because one was uploaded, so a create body
+        // cannot claim one by carrying this field.
+        vehicle.setPhotoUpdatedAt(null);
         if (vehicle.getStatus() == null) {
             vehicle.setStatus(VehicleStatus.AVAILABLE);
         }
@@ -248,6 +254,7 @@ public class VehicleService {
         vehicleDocumentService.deleteAllForVehicle(id);
         maintenanceService.deleteAllForVehicle(id);
         assignmentService.deleteAllForVehicle(id);
+        photoService.deleteVehiclePhotoIfPresent(id);
         vehicleRepository.delete(existing);
     }
 

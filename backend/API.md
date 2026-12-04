@@ -20,10 +20,12 @@
 | `fuelType` | `Enum` (`FuelType`) | No | Nullable (`PETROL`, `DIESEL`, `OCTANE`, `CNG`, `LPG`, `HYBRID`, `ELECTRIC`) | `"HYBRID"` |
 | `seatingCapacity` | `Integer` | No | Nullable | `5` |
 | `currentOdometer` | `Integer` | No | Nullable, not negative. Kept on update when omitted; see below | `84500` |
+| `hasPhoto` | `boolean` | Read-only | Whether a photo has been uploaded. Set only by the photo endpoints (section 2.15) | `true` |
+| `photoUpdatedAt` | `LocalDateTime` | Read-only | When the photo was last replaced, or `null` when there is none | `"2026-12-05T10:00:00"` |
 | `driverId` | `Long` | Read-only | The assigned driver, or `null`. Changed only through section 2.11 / 2.12 | `7` |
 | `driverName` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"Rahim Uddin"` |
 | `driverPhone` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"+8801711000000"` |
-| `status` | `Enum` (`VehicleStatus`) | No | Defaults to `"AVAILABLE"` on create, kept on update when omitted. Changes obey the transition rules in section 2.16 (`AVAILABLE`, `IN_USE`, `MAINTENANCE`, `INACTIVE`) | `"AVAILABLE"` |
+| `status` | `Enum` (`VehicleStatus`) | No | Defaults to `"AVAILABLE"` on create, kept on update when omitted. Changes obey the transition rules in section 2.18 (`AVAILABLE`, `IN_USE`, `MAINTENANCE`, `INACTIVE`) | `"AVAILABLE"` |
 | `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-11-12T09:00:00"` |
 | `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-11-12T09:00:00"` |
 
@@ -37,7 +39,7 @@ It is kept up to date from two directions:
 
 | Route | Effect |
 | :--- | :--- |
-| Recording or correcting a service with an `odometerReading` (sections 2.27, 2.28) | Moves the vehicle's reading **forward only**. A reading at or below the current one is kept on the service and changes the vehicle not at all |
+| Recording or correcting a service with an `odometerReading` (sections 2.29, 2.30) | Moves the vehicle's reading **forward only**. A reading at or below the current one is kept on the service and changes the vehicle not at all |
 | `POST` or `PUT /api/vehicles/{id}` with `currentOdometer` | Sets it to exactly that, even if lower |
 
 Services are often entered out of order - a workshop slip from three months ago
@@ -74,6 +76,8 @@ was covered whether or not the paperwork survives; correct the vehicle instead.
 | `email` | `String` | No | Nullable, must be a valid address | `"rahim.uddin@example.com"` |
 | `address` | `String` | No | Nullable | `"House 12, Road 5, Dhanmondi, Dhaka"` |
 | `joiningDate` | `LocalDate` | No | Nullable | `"2021-03-01"` |
+| `hasPhoto` | `boolean` | Read-only | Whether a photo has been uploaded. Set only by the photo endpoints (section 2.16) | `true` |
+| `photoUpdatedAt` | `LocalDateTime` | Read-only | When the photo was last replaced, or `null` when there is none | `"2026-12-05T10:00:00"` |
 | `status` | `Enum` (`DriverStatus`) | No | Defaults to `"ACTIVE"` on create, kept on update when omitted. Only an `ACTIVE` driver with an unexpired licence may be assigned to a vehicle (`ACTIVE`, `INACTIVE`, `ON_LEAVE`, `SUSPENDED`) | `"ACTIVE"` |
 | `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-12-04T09:00:00"` |
 | `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-12-04T09:00:00"` |
@@ -119,13 +123,13 @@ list of papers needing attention keeps naming one that was already dealt with.
 So:
 
 * Every document list returns the current papers, and `archived=true` returns the
-  archive instead (sections 2.17 and 2.24).
+  archive instead (sections 2.19 and 2.26).
 * The dashboard's document counts are of current papers only, with the replaced
-  ones reported separately as `archived` (section 2.31).
+  ones reported separately as `archived` (section 2.33).
 * An archived document still reports its real `expiryStatus`. It did lapse; it is
   simply no longer being asked about.
 
-Renewing is a single request, section 2.20. Nothing is ever archived as a
+Renewing is a single request, section 2.22. Nothing is ever archived as a
 side effect of an ordinary upload: uploading a second insurance without renewing
 leaves both current, which is right when a vehicle genuinely carries two.
 
@@ -213,6 +217,38 @@ rewrite what the history says about a spell from years ago.
 A vehicle assigned before this history existed has no open spell, so releasing it
 records nothing. The history begins where it begins.
 
+### 1.6 Photos
+
+A vehicle has at most one photo, and so does a driver. Not a gallery: what a
+fleet screen needs is one picture to recognise the thing by, and a list of
+several would have to be ordered, captioned and chosen from for no gain.
+
+The bytes are **not** part of the vehicle or driver JSON. They live in their own
+tables, keyed by the owner's id, and are fetched from the photo endpoint; the
+owner's JSON carries only `hasPhoto` and `photoUpdatedAt`. A base64 photo inside
+every row of a list would multiply the size of a page by an order of magnitude
+for a thumbnail the client may not even draw.
+
+`photoUpdatedAt` is there for one practical reason: the photo's address never
+changes, so a client that caches it by URL would keep showing the old picture
+after a replacement. Appending the stamp - `/api/vehicles/1/photo?v=2026-12-05T10:00:00`
+- gives each version its own address. The server ignores the parameter; it is
+for the client's own cache. The value is stored to microseconds, so the stamp an
+upload returns is exactly the one every later read reports.
+
+| Limit | Value | Where it comes from |
+| :--- | :--- | :--- |
+| Size | 2 MB | `app.photos.max-file-size` (section 4) |
+| Types | `image/jpeg`, `image/png`, `image/webp` | `app.photos.allowed-content-types` |
+
+These are **not** the document limits. A document may be a PDF and may be 5 MB;
+a photo may be neither. Sharing one setting between them would mean a PDF could
+be uploaded as a vehicle's photograph. Both pairs are reported by
+`GET /api/meta` (section 2.34) so a client can check an upload before sending it.
+
+Deleting a vehicle or a driver deletes its photo. Deleting the photo leaves the
+vehicle or driver untouched.
+
 ## 2. API Endpoints
 
 Every endpoint below requires authentication. Send the JWT from
@@ -260,7 +296,7 @@ message lists what was allowed.
 | `assigned` | `true` for vehicles that have a driver, `false` for those that do not |
 
 `assigned` is the list behind the dashboard's `vehicles.withDriver` and
-`vehicles.withoutDriver` counts (section 2.31). Omitting it does not narrow
+`vehicles.withoutDriver` counts (section 2.33). Omitting it does not narrow
 anything, which is not the same as `assigned=false`.
 
 `search` looks through `vehicleNumber`, `brand`, `model`, `color`, `driverName`
@@ -451,7 +487,7 @@ GET /api/vehicles?driverId=7
 > free-text fields only while no driver is assigned.
 >
 > A `status` in the body is applied through the same transition rules as section
-> 2.16, so an update cannot move a vehicle to a state the dedicated endpoint
+> 2.18, so an update cannot move a vehicle to a state the dedicated endpoint
 > would refuse. Omitting `status` keeps the stored value.
 
 ---
@@ -464,9 +500,9 @@ GET /api/vehicles?driverId=7
 Empty response body.
 
 > **Note.** Deleting a vehicle deletes everything that belongs to it: its
-> documents and their stored files (section 2.23), its maintenance history
-> (section 2.29) and its assignment spells (section 2.14). The drivers who held
-> it are not touched.
+> documents and their stored files (section 2.25), its maintenance history
+> (section 2.31) and its assignment spells (section 2.14), and its photo
+> (section 2.15). The drivers who held it are not touched.
 
 ---
 
@@ -488,7 +524,7 @@ happens in the database. The boundaries are the ones in section 1.3, so a
 filtered list always agrees with the status each driver in it reports.
 
 `assigned` is the list behind the dashboard's `drivers.assigned` and
-`drivers.unassigned` counts (section 2.31): `assigned=false` is how a client
+`drivers.unassigned` counts (section 2.33): `assigned=false` is how a client
 finds the drivers who are free to take a vehicle. Omitting the parameter does not
 narrow anything, which is not the same as `assigned=false`.
 
@@ -606,7 +642,7 @@ Empty response body.
 > them first (section 2.12). Deleting a released driver **keeps** their past
 > spells in the assignment history (section 2.14) with the recorded name intact
 > and `driverId` cleared, so the record of who drove what survives the driver
-> record itself.
+> record itself. Their photo goes with the record (section 2.16).
 
 ---
 
@@ -813,7 +849,94 @@ has been deleted; the name stays, so the history still reads.
 
 ---
 
-### 2.15 Get a Vehicle's Status
+### 2.15 A Vehicle's Photo
+* **Endpoint:** `/api/vehicles/{vehicleId}/photo`
+
+One path, three methods. Unlike the other sections this one covers all three,
+because there is a single photo at a single address rather than a collection
+with members: `PUT` puts a picture there, `GET` reads it, `DELETE` takes it
+away. See section 1.6 for the limits and for what `photoUpdatedAt` is for.
+
+#### `PUT` - upload or replace
+* **Content-Type:** `multipart/form-data`
+
+| Part | Required | Description |
+| :--- | :--- | :--- |
+| `file` | **Yes** | The image. `image/jpeg`, `image/png` or `image/webp`, up to 2 MB |
+
+`PUT` rather than `POST`: there is nothing to add to, only one picture that is
+either there or not, and sending the same file twice leaves the same state.
+Uploading again replaces what was there - there is no second photo and no
+history of previous ones.
+
+##### Success Response (`200 OK`)
+```json
+{
+  "id": 1,
+  "contentType": "image/png",
+  "sizeBytes": 148293,
+  "photoUpdatedAt": "2026-12-05T10:00:00.123456"
+}
+```
+
+Deliberately not the whole vehicle: the only thing that changed is the picture.
+`photoUpdatedAt` is the value to append to the photo URL from now on.
+
+##### Error Responses
+| Condition | Response |
+| :--- | :--- |
+| No `file` part, or an empty file | `400` - `"A photo file is required"` |
+| Not an allowed image type | `400` - the type sent and the allowed list |
+| Larger than the limit | `400` - `"Photo is larger than the 2 MB limit"` |
+| No such vehicle | `404` |
+| `POST` or `PATCH` on this path | `405` |
+
+A refused upload changes nothing: the vehicle keeps the photo it had, or none.
+
+#### `GET` - read it
+Returns the stored bytes under the type they were stored as, with
+`Content-Disposition: inline` and `Cache-Control: no-cache, private`.
+
+`inline`, not `attachment`: a photo is rendered in an image view, not
+downloaded. `no-cache` lets a client keep a copy but makes it check first, so a
+replaced photo is never shown in place of the new one even by a client that
+ignores `photoUpdatedAt`.
+
+| Condition | Response |
+| :--- | :--- |
+| The photo | `200` with the image bytes |
+| The vehicle exists but has no photo | `404` - `"Vehicle 1 has no photo"` |
+| No such vehicle | `404` - `"Vehicle not found with id: 9"` |
+
+The two `404`s are worded apart on purpose: one means "upload one", the other
+means the id is wrong.
+
+> **Note.** Like every other endpoint this one needs the `Authorization` header
+> (section 7), so the URL cannot be used as the `src` of a plain browser image
+> tag - a tag sends no headers. A Flutter client passes the header the same way
+> it does for every other request (`Image.network(url, headers: ...)`).
+
+#### `DELETE` - remove it
+| Condition | Response |
+| :--- | :--- |
+| Deleted | `204 No Content` |
+| There was no photo | `404` |
+
+The vehicle itself is untouched; only the picture goes.
+
+---
+
+### 2.16 A Driver's Photo
+* **Endpoint:** `/api/drivers/{driverId}/photo`
+
+Identical to section 2.15 in every respect - the same three methods, the same
+parts, the same limits and the same responses, with `Driver` in place of
+`Vehicle` in the messages. The validation is literally the same code, so the two
+cannot come to accept different files.
+
+---
+
+### 2.17 Get a Vehicle's Status
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/status`
 
@@ -833,7 +956,7 @@ client can render a status control without hard-coding the rules.
 
 ---
 
-### 2.16 Change a Vehicle's Status
+### 2.18 Change a Vehicle's Status
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/status/{status}`
 
@@ -867,7 +990,7 @@ The updated vehicle, in the usual vehicle shape.
 
 ---
 
-### 2.17 List a Vehicle's Documents
+### 2.19 List a Vehicle's Documents
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents?page=0&size=10`
 
@@ -879,7 +1002,7 @@ papers needing attention lead the list. `404` if the vehicle does not exist.
 | `archived` | Returns |
 | :--- | :--- |
 | omitted, or `false` | The vehicle's **current** papers |
-| `true` | The archive: papers a renewal replaced (section 2.20) |
+| `true` | The archive: papers a renewal replaced (section 2.22) |
 
 Unlike every other filter in this API, omitting `archived` does narrow the list -
 it is `false` by default rather than "do not narrow". That is deliberate: a paper
@@ -921,7 +1044,7 @@ With `archived=true` the same shape comes back with `archived` true and
 
 ---
 
-### 2.18 Get a Single Document
+### 2.20 Get a Single Document
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
 
@@ -931,7 +1054,7 @@ than someone else's record.
 
 ---
 
-### 2.19 Upload a Document
+### 2.21 Upload a Document
 * **Method:** `POST`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents`
 * **Headers:** `Content-Type: multipart/form-data`
@@ -968,7 +1091,7 @@ The stored document's description.
 
 ---
 
-### 2.20 Renew a Document
+### 2.22 Renew a Document
 * **Method:** `POST`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}/renew`
 * **Headers:** `Content-Type: multipart/form-data`
@@ -991,7 +1114,7 @@ definition, so the type is taken from the document being replaced; sending one i
 ignored rather than honoured, which is the point - it cannot be answered wrongly
 and turn an insurance renewal into a registration.
 
-The file limits are the ones in section 2.19, and they are checked before anything
+The file limits are the ones in section 2.21, and they are checked before anything
 is written, so a refused renewal leaves neither a new document nor an orphaned
 file behind.
 
@@ -1004,7 +1127,7 @@ curl -X POST http://localhost:9001/api/vehicles/1/documents/4/renew   -H "Author
 | Vehicle or document does not exist | `404` |
 | The document was already renewed | `409` - `"Document 4 was already renewed by document 5; renew that one instead"` |
 | `file` part missing | `400` - `"Required file part 'file' is missing"` |
-| File type or size not allowed | `400` - as in section 2.19 |
+| File type or size not allowed | `400` - as in section 2.21 |
 | `expiryDate` before `issueDate` | `400` - `"Expiry date must not be before the issue date"` |
 
 Renewing an already renewed paper is refused rather than quietly allowed, because
@@ -1017,14 +1140,14 @@ The **new** document, with `archived` false and `supersededById` null. Fetching 
 old one afterwards shows `archived` true and `supersededById` pointing at this new
 id.
 
-**Deleting a renewal.** If the new document is deleted (section 2.23), the paper it
+**Deleting a renewal.** If the new document is deleted (section 2.25), the paper it
 replaced becomes current again. Without that, deleting a renewal would leave the
 vehicle with an archived paper and no current one of that kind - worse than before
 the renewal, and invisible in every list.
 
 ---
 
-### 2.21 Download a Document's File
+### 2.23 Download a Document's File
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}/file`
 
@@ -1039,7 +1162,7 @@ can read the file name on a cross-origin download.
 
 ---
 
-### 2.22 Update a Document's Description
+### 2.24 Update a Document's Description
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
 * **Headers:** `Content-Type: application/json`
@@ -1062,7 +1185,7 @@ The updated description, with `fileName`, `contentType` and `fileSize` unchanged
 
 ---
 
-### 2.23 Delete a Document
+### 2.25 Delete a Document
 * **Method:** `DELETE`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
 
@@ -1077,13 +1200,13 @@ Empty response body.
 
 ---
 
-### 2.24 List Documents Across the Fleet
+### 2.26 List Documents Across the Fleet
 * **Method:** `GET`
 * **Endpoint:** `/api/documents?page=0&size=10`
 
 Read-only, and the one place that answers "what is about to lapse" without
 walking every vehicle. Creating, changing and deleting a document stay on the
-vehicle that owns it (sections 2.19, 2.22, 2.23).
+vehicle that owns it (sections 2.21, 2.24, 2.25).
 
 * **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
   plus the filters below.
@@ -1151,7 +1274,7 @@ GET /api/documents?search=DHA-METRO&sortBy=vehicleNumber&sortDir=asc
 
 ---
 
-### 2.25 A Vehicle's Maintenance History
+### 2.27 A Vehicle's Maintenance History
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance?page=0&size=10`
 * **Query Parameters:** `page`, `size`, `sortBy`, `sortDir`
@@ -1186,7 +1309,7 @@ if the vehicle does not exist.
 
 ---
 
-### 2.26 Get a Single Maintenance Record
+### 2.28 Get a Single Maintenance Record
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
@@ -1195,7 +1318,7 @@ is a `404`.
 
 ---
 
-### 2.27 Record Maintenance
+### 2.29 Record Maintenance
 * **Method:** `POST`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance`
 * **Headers:** `Content-Type: application/json`
@@ -1234,18 +1357,18 @@ The stored record.
 
 ---
 
-### 2.28 Update a Maintenance Record
+### 2.30 Update a Maintenance Record
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
 A full replacement of the record's own fields; the vehicle it belongs to never
-changes. The same validation as section 2.27 applies, and correcting
+changes. The same validation as section 2.29 applies, and correcting
 `odometerReading` upward moves the vehicle's `currentOdometer` with it - correcting
 it downward does not pull the vehicle back.
 
 ---
 
-### 2.29 Delete a Maintenance Record
+### 2.31 Delete a Maintenance Record
 * **Method:** `DELETE`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
@@ -1261,13 +1384,13 @@ was covered whether or not the paperwork survives; correct the vehicle through
 
 ---
 
-### 2.30 List Maintenance Across the Fleet
+### 2.32 List Maintenance Across the Fleet
 * **Method:** `GET`
 * **Endpoint:** `/api/maintenance?page=0&size=10`
 
 Read-only, for the questions that span the fleet: what one workshop has handled
 this quarter, every brake job this year, what a vehicle has cost. Recording and
-editing stay on the vehicle (sections 2.27 to 2.29).
+editing stay on the vehicle (sections 2.29 to 2.31).
 
 * **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
   plus the filters below.
@@ -1300,7 +1423,7 @@ GET /api/maintenance?vehicleId=7
 
 ---
 
-### 2.31 Dashboard Summary
+### 2.33 Dashboard Summary
 * **Method:** `GET`
 * **Endpoint:** `/api/dashboard/summary`
 
@@ -1406,7 +1529,7 @@ vehicle at all (section 2.11).
 | :--- | :--- |
 | `total` | The **current** documents: those no renewal has replaced |
 | `expired`, `expiringSoon`, `valid`, `noExpiry` | One per `DocumentExpiryStatus`; these add up to `total` |
-| `archived` | Papers a renewal replaced (section 2.20). The whole table is `total + archived` |
+| `archived` | Papers a renewal replaced (section 2.22). The whole table is `total + archived` |
 | `warningDays` | The window `expiringSoon` uses, so a client can label it honestly |
 
 Only current papers are counted. A renewed insurance did expire, but it is not a
@@ -1435,7 +1558,7 @@ is `null` because there is no date to report.
 
 ---
 
-### 2.32 API Metadata
+### 2.34 API Metadata
 * **Method:** `GET`
 * **Endpoint:** `/api/meta`
 
@@ -1485,24 +1608,29 @@ after logging in and keeps it for the session.
     "maxDocumentSizeBytes": 5242880,
     "maxDocumentSize": "5 MB",
     "allowedDocumentContentTypes": ["application/pdf", "image/jpeg", "image/png"],
+    "maxPhotoSizeBytes": 2097152,
+    "maxPhotoSize": "2 MB",
+    "allowedPhotoContentTypes": ["image/jpeg", "image/png", "image/webp"],
     "documentExpiryWarningDays": 30
   }
 }
 ```
 
 The `sortableFields` lists are abbreviated above; each is the full set from that
-list's own section (2.1, 2.6, 2.14, 2.24, 2.30), sorted alphabetically - the same order
+list's own section (2.1, 2.6, 2.14, 2.26, 2.32), sorted alphabetically - the same order
 the error for a rejected `sortBy` lists them in.
 
 **`vehicleStatusTransitions`** is the whole matrix, for deciding which controls a
 screen offers in general. For one vehicle, `GET /api/vehicles/{id}/status`
-(section 2.15) answers the same question about its current state and is the one to
+(section 2.17) answers the same question about its current state and is the one to
 use before offering a move.
 
 **`limits`** is what a client checks against before sending, rather than after
 being refused: `maxDocumentSizeBytes` and `allowedDocumentContentTypes` let an
 upload form reject a file without a round trip, and `documentExpiryWarningDays`
-lets a label read "expires within 30 days" with the real number in it.
+lets a label read "expires within 30 days" with the real number in it. The photo
+pair is reported separately because it is enforced separately: a photo form that
+checked against the document limits would offer a file the server then refuses.
 
 **No display labels.** Turning `AC_SERVICE` into words is presentation, and a
 mechanical rendering would produce "Cng" and "Ac Service". The wording, and its
@@ -1661,6 +1789,8 @@ Uploaded documents are stored in the database, so their size is capped in
 | `app.storage.allowed-content-types` | `application/pdf,image/jpeg,image/png` | Everything else is refused before a byte is stored |
 | `spring.servlet.multipart.max-file-size` | `10MB` | The servlet limit, kept above the application one on purpose |
 | `spring.servlet.multipart.max-request-size` | `12MB` | |
+| `app.photos.max-file-size` | `2MB` (`MAX_PHOTO_SIZE`) | Largest vehicle or driver photo the application accepts |
+| `app.photos.allowed-content-types` | `image/jpeg,image/png,image/webp` | Images only; separate from the document types so a PDF cannot be uploaded as a photo |
 | `app.documents.expiry-warning-days` | `30` (`DOCUMENT_EXPIRY_WARNING_DAYS`) | How far ahead a document counts as `EXPIRING_SOON` |
 
 Changing the warning window changes both the reported `expiryStatus` and what the
@@ -1754,6 +1884,7 @@ CREATE TABLE vehicles (
     fuel_type          character varying(255),
     seating_capacity   integer,
     current_odometer   integer,
+    photo_updated_at   timestamp(6) without time zone,
     driver_id          bigint,
     driver_name        character varying(255),
     driver_phone       character varying(255),
@@ -1820,6 +1951,7 @@ CREATE TABLE drivers (
     email               character varying(255),
     address             character varying(255),
     joining_date        date,
+    photo_updated_at    timestamp(6) without time zone,
     status              character varying(255)          NOT NULL,
     created_at          timestamp(6) without time zone  NOT NULL,
     updated_at          timestamp(6) without time zone  NOT NULL,
@@ -1887,6 +2019,34 @@ ALTER TABLE vehicle_document_files ADD CONSTRAINT vehicle_document_files_pkey PR
 ALTER TABLE vehicle_document_files ADD CONSTRAINT fk_vehicle_document_files_document
     FOREIGN KEY (id) REFERENCES vehicle_documents (id);
 ```
+
+```sql
+CREATE TABLE vehicle_photos (
+    id           bigint                 NOT NULL,
+    content_type character varying(255) NOT NULL,
+    content      bytea                  NOT NULL
+);
+
+ALTER TABLE vehicle_photos ADD CONSTRAINT vehicle_photos_pkey PRIMARY KEY (id);
+ALTER TABLE vehicle_photos ADD CONSTRAINT fk_vehicle_photos_vehicle
+    FOREIGN KEY (id) REFERENCES vehicles (id);
+
+CREATE TABLE driver_photos (
+    id           bigint                 NOT NULL,
+    content_type character varying(255) NOT NULL,
+    content      bytea                  NOT NULL
+);
+
+ALTER TABLE driver_photos ADD CONSTRAINT driver_photos_pkey PRIMARY KEY (id);
+ALTER TABLE driver_photos ADD CONSTRAINT fk_driver_photos_driver
+    FOREIGN KEY (id) REFERENCES drivers (id);
+```
+
+The photo tables have no identity column: the primary key **is** the owner's id,
+which is what limits a vehicle or a driver to one photo without a unique
+constraint to enforce it. `vehicles.photo_updated_at` and
+`drivers.photo_updated_at` are the only photo columns on the owners; both are
+nullable, and null means there is no photo.
 
 ```sql
 CREATE TABLE driver_assignments (

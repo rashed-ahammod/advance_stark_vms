@@ -1,6 +1,7 @@
 package com.example.stark_group_vms.controller;
 
 import com.example.stark_group_vms.config.DocumentProperties;
+import com.example.stark_group_vms.config.PhotoProperties;
 import com.example.stark_group_vms.config.StorageProperties;
 import com.example.stark_group_vms.exception.GlobalExceptionHandler;
 import com.example.stark_group_vms.service.MetaService;
@@ -25,7 +26,8 @@ class MetaControllerTest {
     @BeforeEach
     void setUp() {
         MetaService metaService =
-                new MetaService(new StorageProperties(), new DocumentProperties());
+                new MetaService(new StorageProperties(), new DocumentProperties(),
+                        new PhotoProperties());
         mockMvc = MockMvcBuilders.standaloneSetup(new MetaController(metaService))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
@@ -81,6 +83,13 @@ class MetaControllerTest {
                 .andExpect(jsonPath("$.limits.maxDocumentSizeBytes").value(5242880))
                 .andExpect(jsonPath("$.limits.allowedDocumentContentTypes",
                         org.hamcrest.Matchers.hasItem("application/pdf")))
-                .andExpect(jsonPath("$.limits.documentExpiryWarningDays").value(30));
+                .andExpect(jsonPath("$.limits.documentExpiryWarningDays").value(30))
+                .andExpect(jsonPath("$.limits.maxPhotoSize").value("2 MB"))
+                .andExpect(jsonPath("$.limits.maxPhotoSizeBytes").value(2097152))
+                .andExpect(jsonPath("$.limits.allowedPhotoContentTypes",
+                        org.hamcrest.Matchers.hasItem("image/jpeg")))
+                .andExpect(jsonPath("$.limits.allowedPhotoContentTypes",
+                        org.hamcrest.Matchers.not(
+                                org.hamcrest.Matchers.hasItem("application/pdf"))));
     }
 }

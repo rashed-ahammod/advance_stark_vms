@@ -13,9 +13,11 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,15 +38,17 @@ class VehicleServiceTest {
     private DriverRepository driverRepository;
     private VehicleService vehicleService;
     private AssignmentService assignmentService;
+    private PhotoService photoService;
 
     @BeforeEach
     void setUp() {
         vehicleRepository = mock(VehicleRepository.class);
         driverRepository = mock(DriverRepository.class);
         assignmentService = mock(AssignmentService.class);
+        photoService = mock(PhotoService.class);
         vehicleService = new VehicleService(vehicleRepository, driverRepository,
                 mock(VehicleDocumentService.class), mock(MaintenanceService.class),
-                assignmentService);
+                assignmentService, photoService);
         when(vehicleRepository.save(any(Vehicle.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -317,5 +321,35 @@ class VehicleServiceTest {
         vehicleService.deleteVehicle(1L);
 
         verify(assignmentService).deleteAllForVehicle(1L);
+    }
+
+    /** The photo row points at the vehicle, so it has to go with it. */
+    @Test
+    void deleteVehicle_takesItsPhotoWithIt() {
+        storedVehicle(VehicleStatus.AVAILABLE);
+
+        vehicleService.deleteVehicle(1L);
+
+        verify(photoService).deleteVehiclePhotoIfPresent(1L);
+    }
+
+    /**
+     * The entity is bound straight from the request body, so a client could put
+     * this field in a create and claim a photo that was never uploaded - every
+     * list would then show a broken image.
+     */
+    @Test
+    void createVehicle_cannotClaimAPhotoThroughTheBody() {
+        Vehicle body = new Vehicle();
+        body.setVehicleNumber("DHA-METRO-GA-99-9999");
+        body.setVehicleType(VehicleType.CAR);
+        body.setBrand("Toyota");
+        body.setModel("Corolla");
+        body.setPhotoUpdatedAt(LocalDateTime.now());
+
+        VehicleResponse created = vehicleService.createVehicle(body);
+
+        assertFalse(created.hasPhoto());
+        assertNull(created.photoUpdatedAt());
     }
 }
