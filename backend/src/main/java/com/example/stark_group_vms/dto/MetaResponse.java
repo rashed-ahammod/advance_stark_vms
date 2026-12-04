@@ -42,7 +42,8 @@ public record MetaResponse(
             ListMeta vehicles,
             ListMeta drivers,
             ListMeta documents,
-            ListMeta maintenance
+            ListMeta maintenance,
+            ListMeta assignments
     ) {
     }
 

@@ -21,18 +21,21 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class DriverServiceTest {
 
     private DriverRepository driverRepository;
     private DriverService driverService;
+    private AssignmentService assignmentService;
 
     @BeforeEach
     void setUp() {
         driverRepository = mock(DriverRepository.class);
+        assignmentService = mock(AssignmentService.class);
         driverService = new DriverService(driverRepository, mock(VehicleRepository.class),
-                new DocumentProperties());
+                new DocumentProperties(), assignmentService);
         when(driverRepository.save(any(Driver.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -102,7 +105,7 @@ class DriverServiceTest {
         DocumentProperties sevenDays = new DocumentProperties();
         sevenDays.setExpiryWarningDays(7);
         DriverService service = new DriverService(driverRepository,
-                mock(VehicleRepository.class), sevenDays);
+                mock(VehicleRepository.class), sevenDays, assignmentService);
         Driver body = body();
         body.setLicenceExpiryDate(LocalDate.now().plusDays(10));
 
@@ -125,5 +128,18 @@ class DriverServiceTest {
 
         assertThrows(ResourceNotFoundException.class,
                 () -> driverService.getAssignedVehicle(99L));
+    }
+
+    @Test
+    void deleteDriver_keepsTheirSpellsByDetachingThem() {
+        Driver existing = new Driver();
+        existing.setId(5L);
+        existing.setFullName("Rahim Uddin");
+        when(driverRepository.findById(5L)).thenReturn(Optional.of(existing));
+
+        driverService.deleteDriver(5L);
+
+        verify(assignmentService).detachDriver(5L);
+        verify(driverRepository).delete(existing);
     }
 }

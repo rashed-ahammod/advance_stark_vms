@@ -72,6 +72,9 @@ class MetaControllerTest {
                 .andExpect(jsonPath("$.lists.maintenance.defaultSortBy").value("serviceDate"))
                 .andExpect(jsonPath("$.lists.drivers.sortableFields",
                         org.hamcrest.Matchers.hasItem("licenceExpiryDate")))
+                .andExpect(jsonPath("$.lists.assignments.sortableFields",
+                        org.hamcrest.Matchers.hasItem("assignedAt")))
+                .andExpect(jsonPath("$.lists.assignments.defaultSortBy").value("assignedAt"))
                 .andExpect(jsonPath("$.limits.maxPageSize").value(100))
                 .andExpect(jsonPath("$.limits.defaultPageSize").value(10))
                 .andExpect(jsonPath("$.limits.maxDocumentSize").value("5 MB"))

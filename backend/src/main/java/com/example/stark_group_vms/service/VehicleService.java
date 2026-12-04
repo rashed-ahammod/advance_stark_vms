@@ -32,15 +32,18 @@ public class VehicleService {
     private final DriverRepository driverRepository;
     private final VehicleDocumentService vehicleDocumentService;
     private final MaintenanceService maintenanceService;
+    private final AssignmentService assignmentService;
 
     public VehicleService(VehicleRepository vehicleRepository,
                           DriverRepository driverRepository,
                           VehicleDocumentService vehicleDocumentService,
-                          MaintenanceService maintenanceService) {
+                          MaintenanceService maintenanceService,
+                          AssignmentService assignmentService) {
         this.vehicleRepository = vehicleRepository;
         this.driverRepository = driverRepository;
         this.vehicleDocumentService = vehicleDocumentService;
         this.maintenanceService = maintenanceService;
+        this.assignmentService = assignmentService;
     }
 
     public static final int MAX_PAGE_SIZE = 100;
@@ -219,6 +222,8 @@ public class VehicleService {
         syncDriverContact(vehicle);
 
         Vehicle saved = vehicleRepository.save(vehicle);
+        // Opens a spell in the history, and closes whichever one the vehicle was in.
+        assignmentService.recordAssignment(saved, driver);
         return VehicleResponse.from(saved);
     }
 
@@ -230,6 +235,7 @@ public class VehicleService {
         vehicle.setDriverPhone(null);
 
         Vehicle saved = vehicleRepository.save(vehicle);
+        assignmentService.recordRelease(vehicleId);
         return VehicleResponse.from(saved);
     }
 
@@ -241,6 +247,7 @@ public class VehicleService {
         // sees a bare conflict.
         vehicleDocumentService.deleteAllForVehicle(id);
         maintenanceService.deleteAllForVehicle(id);
+        assignmentService.deleteAllForVehicle(id);
         vehicleRepository.delete(existing);
     }
 

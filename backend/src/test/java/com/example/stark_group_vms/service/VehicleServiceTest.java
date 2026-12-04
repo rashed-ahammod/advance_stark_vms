@@ -20,7 +20,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -32,13 +35,16 @@ class VehicleServiceTest {
     private VehicleRepository vehicleRepository;
     private DriverRepository driverRepository;
     private VehicleService vehicleService;
+    private AssignmentService assignmentService;
 
     @BeforeEach
     void setUp() {
         vehicleRepository = mock(VehicleRepository.class);
         driverRepository = mock(DriverRepository.class);
+        assignmentService = mock(AssignmentService.class);
         vehicleService = new VehicleService(vehicleRepository, driverRepository,
-                mock(VehicleDocumentService.class), mock(MaintenanceService.class));
+                mock(VehicleDocumentService.class), mock(MaintenanceService.class),
+                assignmentService);
         when(vehicleRepository.save(any(Vehicle.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }
@@ -273,5 +279,43 @@ class VehicleServiceTest {
 
         assertNull(vehicleService.createVehicle(body).currentOdometer(),
                 "an unknown odometer is null, not zero");
+    }
+
+    @Test
+    void assignDriver_opensASpellInTheHistory() {
+        storedVehicle(VehicleStatus.AVAILABLE);
+        Driver driver = activeDriver(null);
+
+        vehicleService.assignDriver(1L, 5L);
+
+        verify(assignmentService).recordAssignment(any(Vehicle.class), eq(driver));
+    }
+
+    @Test
+    void assignDriver_refused_writesNoHistory() {
+        storedVehicle(VehicleStatus.AVAILABLE);
+        activeDriver(LocalDate.now().minusDays(1));
+
+        assertThrows(IllegalArgumentException.class, () -> vehicleService.assignDriver(1L, 5L));
+
+        verify(assignmentService, never()).recordAssignment(any(), any());
+    }
+
+    @Test
+    void unassignDriver_closesTheSpell() {
+        storedVehicle(VehicleStatus.AVAILABLE);
+
+        vehicleService.unassignDriver(1L);
+
+        verify(assignmentService).recordRelease(1L);
+    }
+
+    @Test
+    void deleteVehicle_takesItsAssignmentHistoryWithIt() {
+        storedVehicle(VehicleStatus.AVAILABLE);
+
+        vehicleService.deleteVehicle(1L);
+
+        verify(assignmentService).deleteAllForVehicle(1L);
     }
 }

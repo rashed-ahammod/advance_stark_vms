@@ -86,7 +86,10 @@ public class MetaService {
                         VehicleDocumentService.DEFAULT_SORT_DIR),
                 new ListMeta(sorted(MaintenanceService.SORTABLE_FIELDS),
                         MaintenanceService.DEFAULT_SORT_BY,
-                        MaintenanceService.DEFAULT_SORT_DIR));
+                        MaintenanceService.DEFAULT_SORT_DIR),
+                new ListMeta(sorted(AssignmentService.SORTABLE_FIELDS),
+                        AssignmentService.DEFAULT_SORT_BY,
+                        AssignmentService.DEFAULT_SORT_DIR));
     }
 
     private static List<String> sorted(Set<String> fields) {

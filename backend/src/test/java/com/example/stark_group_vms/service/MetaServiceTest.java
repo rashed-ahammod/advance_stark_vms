@@ -87,6 +87,8 @@ class MetaServiceTest {
                 lists.documents().sortableFields());
         assertEquals(sorted(MaintenanceService.SORTABLE_FIELDS),
                 lists.maintenance().sortableFields());
+        assertEquals(sorted(AssignmentService.SORTABLE_FIELDS),
+                lists.assignments().sortableFields());
     }
 
     private static List<String> sorted(Set<String> fields) {
@@ -102,7 +104,7 @@ class MetaServiceTest {
         MetaResponse.Lists lists = metaService.getMeta().lists();
 
         for (ListMeta list : List.of(lists.vehicles(), lists.drivers(),
-                lists.documents(), lists.maintenance())) {
+                lists.documents(), lists.maintenance(), lists.assignments())) {
             assertTrue(list.sortableFields().contains(list.defaultSortBy()),
                     "default sort '" + list.defaultSortBy() + "' is not in " + list.sortableFields());
             assertTrue(List.of("asc", "desc").contains(list.defaultSortDir()),
@@ -121,6 +123,8 @@ class MetaServiceTest {
         assertEquals("asc", lists.documents().defaultSortDir());
         assertEquals("serviceDate", lists.maintenance().defaultSortBy());
         assertEquals("desc", lists.maintenance().defaultSortDir());
+        assertEquals("assignedAt", lists.assignments().defaultSortBy());
+        assertEquals("desc", lists.assignments().defaultSortDir());
     }
 
     @Test

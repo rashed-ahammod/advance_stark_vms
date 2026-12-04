@@ -30,13 +30,16 @@ public class DriverService {
     private final DriverRepository driverRepository;
     private final VehicleRepository vehicleRepository;
     private final DocumentProperties documentProperties;
+    private final AssignmentService assignmentService;
 
     public DriverService(DriverRepository driverRepository,
                          VehicleRepository vehicleRepository,
-                         DocumentProperties documentProperties) {
+                         DocumentProperties documentProperties,
+                         AssignmentService assignmentService) {
         this.driverRepository = driverRepository;
         this.vehicleRepository = vehicleRepository;
         this.documentProperties = documentProperties;
+        this.assignmentService = assignmentService;
     }
 
     /**
@@ -187,6 +190,9 @@ public class DriverService {
             throw new ResourceInUseException("Driver '" + existing.getFullName()
                     + "' is assigned to vehicle '" + heldBy + "' and cannot be deleted");
         }
+        // The driver's spells in the history stay, with the reference cleared and
+        // the recorded name kept, so which vehicles they held is not erased.
+        assignmentService.detachDriver(id);
         driverRepository.delete(existing);
     }
 
