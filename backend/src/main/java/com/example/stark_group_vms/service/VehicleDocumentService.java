@@ -126,7 +126,10 @@ public class VehicleDocumentService {
                     "Invalid value '" + sortDir + "' for sortDir. Allowed values: asc, desc");
         }
 
-        return Sort.by(Sort.Direction.fromString(direction), SORT_PATHS.getOrDefault(field, field));
+        // NULLS LAST in both directions: an unknown value must never lead a sorted
+        // list. PostgreSQL would otherwise put nulls first on a descending sort.
+        return Sort.by(new Sort.Order(Sort.Direction.fromString(direction),
+                SORT_PATHS.getOrDefault(field, field)).nullsLast());
     }
 
     private VehicleDocumentResponse toResponse(VehicleDocument document) {

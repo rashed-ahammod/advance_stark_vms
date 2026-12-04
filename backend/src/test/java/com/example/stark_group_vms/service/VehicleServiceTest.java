@@ -37,7 +37,7 @@ class VehicleServiceTest {
         vehicleRepository = mock(VehicleRepository.class);
         driverRepository = mock(DriverRepository.class);
         vehicleService = new VehicleService(vehicleRepository, driverRepository,
-                mock(VehicleDocumentService.class));
+                mock(VehicleDocumentService.class), mock(MaintenanceService.class));
         when(vehicleRepository.save(any(Vehicle.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
     }

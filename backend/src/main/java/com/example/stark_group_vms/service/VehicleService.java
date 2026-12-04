@@ -29,13 +29,16 @@ public class VehicleService {
     private final VehicleRepository vehicleRepository;
     private final DriverRepository driverRepository;
     private final VehicleDocumentService vehicleDocumentService;
+    private final MaintenanceService maintenanceService;
 
     public VehicleService(VehicleRepository vehicleRepository,
                           DriverRepository driverRepository,
-                          VehicleDocumentService vehicleDocumentService) {
+                          VehicleDocumentService vehicleDocumentService,
+                          MaintenanceService maintenanceService) {
         this.vehicleRepository = vehicleRepository;
         this.driverRepository = driverRepository;
         this.vehicleDocumentService = vehicleDocumentService;
+        this.maintenanceService = maintenanceService;
     }
 
     private static final int MAX_PAGE_SIZE = 100;
@@ -87,7 +90,9 @@ public class VehicleService {
                     "Invalid value '" + sortDir + "' for sortDir. Allowed values: asc, desc");
         }
 
-        return Sort.by(Sort.Direction.fromString(direction), field);
+        // NULLS LAST in both directions: an unknown value must never lead a sorted
+        // list. PostgreSQL would otherwise put nulls first on a descending sort.
+        return Sort.by(new Sort.Order(Sort.Direction.fromString(direction), field).nullsLast());
     }
 
     @Transactional(readOnly = true)
@@ -202,9 +207,11 @@ public class VehicleService {
     @Transactional
     public void deleteVehicle(Long id) {
         Vehicle existing = findEntityById(id);
-        // The documents reference this vehicle, so they go first; otherwise the
-        // foreign key refuses the delete and the caller sees a bare conflict.
+        // The documents and the maintenance history reference this vehicle, so they
+        // go first; otherwise the foreign key refuses the delete and the caller
+        // sees a bare conflict.
         vehicleDocumentService.deleteAllForVehicle(id);
+        maintenanceService.deleteAllForVehicle(id);
         vehicleRepository.delete(existing);
     }
 

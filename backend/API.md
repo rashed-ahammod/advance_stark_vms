@@ -85,6 +85,28 @@ The expiry date is the last valid day, so a document expiring **today** is
 `EXPIRING_SOON` with `daysUntilExpiry` of `0`, not `EXPIRED`. The warning window
 is `app.documents.expiry-warning-days`, 30 days by default; see section 4.
 
+### 1.4 Maintenance Record
+
+| Field | Type | Required | Constraints / Default | Example |
+| :--- | :--- | :--- | :--- | :--- |
+| `id` | `Long` | Read-only | Auto-generated primary key | `3` |
+| `vehicleId` | `Long` | Read-only | The vehicle the work was done to, taken from the path | `1` |
+| `vehicleNumber` | `String` | Read-only | That vehicle's number | `"DHA-METRO-GA-12-3456"` |
+| `serviceDate` | `LocalDate` | **Yes** | The day the work was done | `"2026-11-20"` |
+| `maintenanceType` | `Enum` (`MaintenanceType`) | **Yes** | `ROUTINE_SERVICE`, `OIL_CHANGE`, `TYRE_CHANGE`, `BRAKE_SERVICE`, `ENGINE_REPAIR`, `BODY_REPAIR`, `ELECTRICAL`, `AC_SERVICE`, `INSPECTION`, `ACCIDENT_REPAIR`, `OTHER` | `"OIL_CHANGE"` |
+| `cost` | `BigDecimal` | No | Nullable, not negative; `numeric(12,2)` | `4500.00` |
+| `workshopName` | `String` | No | The workshop or vendor | `"Navana Workshop, Tejgaon"` |
+| `workshopContact` | `String` | No | Nullable | `"+8801711222333"` |
+| `odometerReading` | `Integer` | No | Nullable, not negative | `84500` |
+| `nextServiceDate` | `LocalDate` | No | Nullable, not before `serviceDate` | `"2027-05-20"` |
+| `notes` | `String` | No | Up to 1000 characters | `"Engine oil and filter replaced"` |
+| `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-12-04T09:00:00"` |
+| `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-12-04T09:00:00"` |
+
+A record is never replaced by a later service, so a vehicle's rows **are** its
+maintenance history. `cost` is a `BigDecimal` stored as `numeric(12,2)`, never a
+floating point type, so `8200.50` comes back as `8200.50`.
+
 ---
 
 ## 2. API Endpoints
@@ -749,6 +771,144 @@ GET /api/documents?search=DHA-METRO&sortBy=vehicleNumber&sortDir=asc
 
 ---
 
+### 2.22 A Vehicle's Maintenance History
+* **Method:** `GET`
+* **Endpoint:** `/api/vehicles/{vehicleId}/maintenance?page=0&size=10`
+* **Query Parameters:** `page`, `size`, `sortBy`, `sortDir`
+
+Most recent service first by default, which is what a history is read for. `404`
+if the vehicle does not exist.
+
+#### Success Response (`200 OK`)
+```json
+{
+  "content": [
+    {
+      "id": 3,
+      "vehicleId": 1,
+      "vehicleNumber": "DHA-METRO-GA-12-3456",
+      "serviceDate": "2026-11-20",
+      "maintenanceType": "OIL_CHANGE",
+      "cost": 4500.00,
+      "workshopName": "Navana Workshop, Tejgaon",
+      "workshopContact": "+8801711222333",
+      "odometerReading": 84500,
+      "nextServiceDate": "2027-05-20",
+      "notes": "Engine oil and filter replaced",
+      "createdAt": "2026-12-04T09:00:00",
+      "updatedAt": "2026-12-04T09:00:00"
+    }
+  ],
+  "hasNext": false,
+  "totalElements": 1
+}
+```
+
+---
+
+### 2.23 Get a Single Maintenance Record
+* **Method:** `GET`
+* **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
+
+Scoped by vehicle, so asking for a record through a vehicle that does not own it
+is a `404`.
+
+---
+
+### 2.24 Record Maintenance
+* **Method:** `POST`
+* **Endpoint:** `/api/vehicles/{vehicleId}/maintenance`
+* **Headers:** `Content-Type: application/json`
+
+`serviceDate` and `maintenanceType` are required; everything else is optional. A
+future `serviceDate` is accepted, so planned work can be logged.
+
+```json
+{
+  "serviceDate": "2026-11-20",
+  "maintenanceType": "OIL_CHANGE",
+  "cost": 4500.00,
+  "workshopName": "Navana Workshop, Tejgaon",
+  "workshopContact": "+8801711222333",
+  "odometerReading": 84500,
+  "nextServiceDate": "2027-05-20",
+  "notes": "Engine oil and filter replaced"
+}
+```
+
+| Situation | Result |
+| :--- | :--- |
+| Vehicle does not exist | `404` |
+| `serviceDate` or `maintenanceType` missing | `400` with per-field errors |
+| Unknown `maintenanceType` | `400` — lists the allowed values |
+| `cost` or `odometerReading` negative | `400` — `"Cost must not be negative"` |
+| `nextServiceDate` before `serviceDate` | `400` — `"Next service date must not be before the service date"` |
+
+#### Success Response (`201 Created`)
+The stored record.
+
+---
+
+### 2.25 Update a Maintenance Record
+* **Method:** `PUT`
+* **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
+
+A full replacement of the record's own fields; the vehicle it belongs to never
+changes.
+
+---
+
+### 2.26 Delete a Maintenance Record
+* **Method:** `DELETE`
+* **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
+
+#### Success Response (`204 No Content`)
+Empty response body.
+
+> **Note.** Deleting a vehicle (section 2.5) deletes its maintenance history and
+> its documents first, so the foreign keys do not refuse the delete.
+
+---
+
+### 2.27 List Maintenance Across the Fleet
+* **Method:** `GET`
+* **Endpoint:** `/api/maintenance?page=0&size=10`
+
+Read-only, for the questions that span the fleet: what one workshop has handled
+this quarter, every brake job this year, what a vehicle has cost. Recording and
+editing stay on the vehicle (sections 2.24 to 2.26).
+
+* **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
+  plus the filters below.
+
+| Filter | Values |
+| :--- | :--- |
+| `maintenanceType` | One of the `MaintenanceType` values |
+| `vehicleId` | A vehicle id, to narrow to one vehicle |
+| `from` | `YYYY-MM-DD`; services on or after this date |
+| `to` | `YYYY-MM-DD`; services on or before this date |
+
+`from` and `to` are independent, so a half-open range is fine: `from` alone means
+"everything since". `to` before `from` is a `400`.
+
+`search` looks through the vehicle's number, `workshopName`, `workshopContact`
+and `notes`.
+
+`sortBy` accepts `id`, `serviceDate`, `maintenanceType`, `cost`, `workshopName`,
+`odometerReading`, `nextServiceDate`, `vehicleNumber`, `createdAt`, `updatedAt`.
+With no `sortBy` the default is newest service first.
+
+Examples:
+
+```
+GET /api/maintenance?from=2026-01-01&to=2026-12-31
+GET /api/maintenance?maintenanceType=ENGINE_REPAIR&sortBy=cost&sortDir=desc
+GET /api/maintenance?search=navana
+GET /api/maintenance?vehicleId=7
+```
+
+---
+
 ## 3. Error Responses
 
 ### 3.1 Duplicate Resource (`409 Conflict`)
@@ -855,6 +1015,11 @@ names what was allowed, so a client can correct the request without guessing.
   "message": "Cannot sort by 'password'. Allowed values: brand, createdAt, driverName, fuelType, id, manufacturingYear, model, seatingCapacity, status, updatedAt, vehicleNumber, vehicleType"
 }
 ```
+
+Sorting always places rows with no value **last**, in both directions. Without
+that, PostgreSQL puts nulls first on a descending sort and `sortBy=cost&sortDir=desc`
+would lead with a record whose cost is unknown rather than with the most expensive
+one.
 
 Other messages in the same shape: `"Invalid value 'sideways' for sortDir. Allowed
 values: asc, desc"`, `"Page size must not be greater than 100"`, `"Page size must
@@ -1119,6 +1284,34 @@ until someone runs `vacuumlo`, which is a storage leak with no visible symptom.
 This was caught during testing - two large objects survived deleting every
 document - so if this entity is ever changed, check the generated column is still
 `bytea`.
+
+`maintenance_records` is the fleet's service history.
+
+```sql
+CREATE TABLE maintenance_records (
+    id                bigint                          NOT NULL,
+    vehicle_id        bigint                          NOT NULL,
+    service_date      date                            NOT NULL,
+    maintenance_type  character varying(255)          NOT NULL,
+    cost              numeric(12,2),
+    workshop_name     character varying(255),
+    workshop_contact  character varying(255),
+    odometer_reading  integer,
+    next_service_date date,
+    notes             character varying(1000),
+    created_at        timestamp(6) without time zone  NOT NULL,
+    updated_at        timestamp(6) without time zone  NOT NULL,
+    CONSTRAINT maintenance_records_maintenance_type_check CHECK (maintenance_type::text = ANY (ARRAY['ROUTINE_SERVICE','OIL_CHANGE','TYRE_CHANGE','BRAKE_SERVICE','ENGINE_REPAIR','BODY_REPAIR','ELECTRICAL','AC_SERVICE','INSPECTION','ACCIDENT_REPAIR','OTHER']::text[]))
+);
+
+ALTER TABLE maintenance_records ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (
+    SEQUENCE NAME maintenance_records_id_seq START WITH 1 INCREMENT BY 1 CACHE 1
+);
+
+ALTER TABLE maintenance_records ADD CONSTRAINT maintenance_records_pkey PRIMARY KEY (id);
+ALTER TABLE maintenance_records ADD CONSTRAINT fk_maintenance_records_vehicle
+    FOREIGN KEY (vehicle_id) REFERENCES vehicles (id);
+```
 
 To regenerate it after an entity change, let Hibernate build the table locally with
 the `dev` profile and dump the structure again:

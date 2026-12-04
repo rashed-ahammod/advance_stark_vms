@@ -1,0 +1,178 @@
+package com.example.stark_group_vms.service;
+
+import com.example.stark_group_vms.dto.MaintenanceFilter;
+import com.example.stark_group_vms.dto.MaintenanceRecordResponse;
+import com.example.stark_group_vms.entity.MaintenanceRecord;
+import com.example.stark_group_vms.entity.Vehicle;
+import com.example.stark_group_vms.exception.ResourceNotFoundException;
+import com.example.stark_group_vms.repository.MaintenanceRecordRepository;
+import com.example.stark_group_vms.repository.VehicleRepository;
+import com.example.stark_group_vms.specification.MaintenanceSpecifications;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+@Service
+public class MaintenanceService {
+
+    private static final int MAX_PAGE_SIZE = 100;
+
+    private static final Set<String> SORTABLE_FIELDS = Set.of(
+            "id", "serviceDate", "maintenanceType", "cost", "workshopName",
+            "odometerReading", "nextServiceDate", "vehicleNumber", "createdAt", "updatedAt");
+
+    /** {@code vehicleNumber} lives on the vehicle, not on the record. */
+    private static final Map<String, String> SORT_PATHS =
+            Map.of("vehicleNumber", "vehicle.vehicleNumber");
+
+    private final MaintenanceRecordRepository maintenanceRepository;
+    private final VehicleRepository vehicleRepository;
+
+    public MaintenanceService(MaintenanceRecordRepository maintenanceRepository,
+                              VehicleRepository vehicleRepository) {
+        this.maintenanceRepository = maintenanceRepository;
+        this.vehicleRepository = vehicleRepository;
+    }
+
+    /** One vehicle's history, most recent service first. */
+    @Transactional(readOnly = true)
+    public Page<MaintenanceRecordResponse> getHistory(Long vehicleId, int page, int size,
+                                                      String sortBy, String sortDir) {
+        requireVehicle(vehicleId);
+        Pageable pageable = resolvePageable(page, size, sortBy, sortDir);
+        return maintenanceRepository.findByVehicleId(vehicleId, pageable)
+                .map(MaintenanceRecordResponse::from);
+    }
+
+    /** Every record in the fleet, narrowed by the filter. */
+    @Transactional(readOnly = true)
+    public Page<MaintenanceRecordResponse> getRecords(int page, int size, String sortBy,
+                                                      String sortDir, MaintenanceFilter filter) {
+        validateRange(filter);
+        Pageable pageable = resolvePageable(page, size, sortBy, sortDir);
+        return maintenanceRepository
+                .findAll(MaintenanceSpecifications.matching(filter), pageable)
+                .map(MaintenanceRecordResponse::from);
+    }
+
+    @Transactional(readOnly = true)
+    public MaintenanceRecordResponse getRecord(Long vehicleId, Long recordId) {
+        return MaintenanceRecordResponse.from(findEntity(vehicleId, recordId));
+    }
+
+    @Transactional
+    public MaintenanceRecordResponse createRecord(Long vehicleId, MaintenanceRecord details) {
+        Vehicle vehicle = requireVehicle(vehicleId);
+        validateDates(details);
+
+        MaintenanceRecord record = new MaintenanceRecord();
+        record.setVehicle(vehicle);
+        copyFields(details, record);
+
+        return MaintenanceRecordResponse.from(maintenanceRepository.save(record));
+    }
+
+    @Transactional
+    public MaintenanceRecordResponse updateRecord(Long vehicleId, Long recordId,
+                                                  MaintenanceRecord details) {
+        MaintenanceRecord existing = findEntity(vehicleId, recordId);
+        validateDates(details);
+        copyFields(details, existing);
+        return MaintenanceRecordResponse.from(maintenanceRepository.save(existing));
+    }
+
+    @Transactional
+    public void deleteRecord(Long vehicleId, Long recordId) {
+        maintenanceRepository.delete(findEntity(vehicleId, recordId));
+    }
+
+    /** Clears the history of a vehicle being deleted, which the foreign key requires. */
+    @Transactional
+    public void deleteAllForVehicle(Long vehicleId) {
+        maintenanceRepository.deleteByVehicleId(vehicleId);
+    }
+
+    private void copyFields(MaintenanceRecord from, MaintenanceRecord to) {
+        to.setServiceDate(from.getServiceDate());
+        to.setMaintenanceType(from.getMaintenanceType());
+        to.setCost(from.getCost());
+        to.setWorkshopName(from.getWorkshopName());
+        to.setWorkshopContact(from.getWorkshopContact());
+        to.setOdometerReading(from.getOdometerReading());
+        to.setNextServiceDate(from.getNextServiceDate());
+        to.setNotes(from.getNotes());
+    }
+
+    private void validateDates(MaintenanceRecord details) {
+        if (details.getNextServiceDate() != null && details.getServiceDate() != null
+                && details.getNextServiceDate().isBefore(details.getServiceDate())) {
+            throw new IllegalArgumentException(
+                    "Next service date must not be before the service date");
+        }
+    }
+
+    private void validateRange(MaintenanceFilter filter) {
+        if (filter.from() != null && filter.to() != null && filter.to().isBefore(filter.from())) {
+            throw new IllegalArgumentException("'to' must not be before 'from'");
+        }
+    }
+
+    private Pageable resolvePageable(int page, int size, String sortBy, String sortDir) {
+        if (page < 0) {
+            throw new IllegalArgumentException("Page index must not be less than zero");
+        }
+        if (size < 1) {
+            throw new IllegalArgumentException("Page size must not be less than one");
+        }
+        if (size > MAX_PAGE_SIZE) {
+            throw new IllegalArgumentException(
+                    "Page size must not be greater than " + MAX_PAGE_SIZE);
+        }
+        return PageRequest.of(page, size, resolveSort(sortBy, sortDir));
+    }
+
+    private Sort resolveSort(String sortBy, String sortDir) {
+        if (sortBy == null || sortBy.isBlank()) {
+            // A history reads newest first; id breaks ties between two services on one day.
+            return Sort.by(Sort.Order.desc("serviceDate"), Sort.Order.desc("id"));
+        }
+
+        String field = sortBy.trim();
+        if (!SORTABLE_FIELDS.contains(field)) {
+            String allowed = SORTABLE_FIELDS.stream().sorted().collect(Collectors.joining(", "));
+            throw new IllegalArgumentException(
+                    "Cannot sort by '" + field + "'. Allowed values: " + allowed);
+        }
+
+        String direction = (sortDir == null || sortDir.isBlank()) ? "desc" : sortDir.trim();
+        if (!direction.equalsIgnoreCase("asc") && !direction.equalsIgnoreCase("desc")) {
+            throw new IllegalArgumentException(
+                    "Invalid value '" + sortDir + "' for sortDir. Allowed values: asc, desc");
+        }
+
+        // NULLS LAST in both directions: an unknown value must never lead a sorted
+        // list. PostgreSQL would otherwise put nulls first on a descending sort.
+        return Sort.by(new Sort.Order(Sort.Direction.fromString(direction),
+                SORT_PATHS.getOrDefault(field, field)).nullsLast());
+    }
+
+    private Vehicle requireVehicle(Long vehicleId) {
+        return vehicleRepository.findById(vehicleId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Vehicle not found with id: " + vehicleId));
+    }
+
+    private MaintenanceRecord findEntity(Long vehicleId, Long recordId) {
+        requireVehicle(vehicleId);
+        return maintenanceRepository.findByIdAndVehicleId(recordId, vehicleId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Maintenance record not found with id: " + recordId));
+    }
+}

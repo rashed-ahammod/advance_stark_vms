@@ -77,7 +77,9 @@ public class DriverService {
                     "Invalid value '" + sortDir + "' for sortDir. Allowed values: asc, desc");
         }
 
-        return Sort.by(Sort.Direction.fromString(direction), field);
+        // NULLS LAST in both directions: an unknown value must never lead a sorted
+        // list. PostgreSQL would otherwise put nulls first on a descending sort.
+        return Sort.by(new Sort.Order(Sort.Direction.fromString(direction), field).nullsLast());
     }
 
     @Transactional(readOnly = true)
