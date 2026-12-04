@@ -1,0 +1,118 @@
+package com.example.stark_group_vms.service;
+
+import com.example.stark_group_vms.config.DocumentProperties;
+import com.example.stark_group_vms.dto.DashboardSummaryResponse;
+import com.example.stark_group_vms.dto.DashboardSummaryResponse.DocumentSummary;
+import com.example.stark_group_vms.dto.DashboardSummaryResponse.DriverSummary;
+import com.example.stark_group_vms.dto.DashboardSummaryResponse.MaintenanceSummary;
+import com.example.stark_group_vms.dto.DashboardSummaryResponse.VehicleSummary;
+import com.example.stark_group_vms.entity.MaintenanceRecord;
+import com.example.stark_group_vms.enums.DriverStatus;
+import com.example.stark_group_vms.enums.VehicleStatus;
+import com.example.stark_group_vms.repository.DriverRepository;
+import com.example.stark_group_vms.repository.MaintenanceRecordRepository;
+import com.example.stark_group_vms.repository.VehicleDocumentRepository;
+import com.example.stark_group_vms.repository.VehicleRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+
+/**
+ * Counts the fleet. Every figure is a count or a sum run against the real tables
+ * when the request arrives - there is no seeded data, no cached total and no
+ * stored summary that could drift away from the rows it describes.
+ */
+@Service
+public class DashboardService {
+
+    /** The window for "recent" spend and "due soon" services. */
+    private static final int ACTIVITY_WINDOW_DAYS = 30;
+
+    private final VehicleRepository vehicleRepository;
+    private final DriverRepository driverRepository;
+    private final VehicleDocumentRepository documentRepository;
+    private final MaintenanceRecordRepository maintenanceRepository;
+    private final DocumentProperties documentProperties;
+
+    public DashboardService(VehicleRepository vehicleRepository,
+                            DriverRepository driverRepository,
+                            VehicleDocumentRepository documentRepository,
+                            MaintenanceRecordRepository maintenanceRepository,
+                            DocumentProperties documentProperties) {
+        this.vehicleRepository = vehicleRepository;
+        this.driverRepository = driverRepository;
+        this.documentRepository = documentRepository;
+        this.maintenanceRepository = maintenanceRepository;
+        this.documentProperties = documentProperties;
+    }
+
+    @Transactional(readOnly = true)
+    public DashboardSummaryResponse getSummary() {
+        // Read once so every section of one response describes the same day.
+        LocalDate today = LocalDate.now();
+        return new DashboardSummaryResponse(
+                today,
+                vehicleSummary(),
+                driverSummary(),
+                documentSummary(today),
+                maintenanceSummary(today));
+    }
+
+    private VehicleSummary vehicleSummary() {
+        long available = vehicleRepository.countByStatus(VehicleStatus.AVAILABLE);
+        long inUse = vehicleRepository.countByStatus(VehicleStatus.IN_USE);
+        return new VehicleSummary(
+                vehicleRepository.count(),
+                available + inUse,
+                available,
+                inUse,
+                vehicleRepository.countByStatus(VehicleStatus.MAINTENANCE),
+                vehicleRepository.countByStatus(VehicleStatus.INACTIVE),
+                vehicleRepository.countByDriverIsNotNull(),
+                vehicleRepository.countByDriverIsNull());
+    }
+
+    private DriverSummary driverSummary() {
+        // A driver is assigned when a vehicle points at them, so the count comes
+        // from the vehicles rather than from a flag on the driver that could age.
+        long assigned = vehicleRepository.countByDriverIsNotNull();
+        long total = driverRepository.count();
+        return new DriverSummary(
+                total,
+                driverRepository.countByStatus(DriverStatus.ACTIVE),
+                driverRepository.countByStatus(DriverStatus.ON_LEAVE),
+                driverRepository.countByStatus(DriverStatus.SUSPENDED),
+                driverRepository.countByStatus(DriverStatus.INACTIVE),
+                assigned,
+                total - assigned);
+    }
+
+    private DocumentSummary documentSummary(LocalDate today) {
+        int warningDays = documentProperties.getExpiryWarningDays();
+        LocalDate warnUntil = today.plusDays(warningDays);
+        return new DocumentSummary(
+                documentRepository.count(),
+                documentRepository.countByExpiryDateBefore(today),
+                // Inclusive at both ends, matching DocumentExpiryStatus: the expiry
+                // date is the last valid day and the window's last day still counts.
+                documentRepository.countByExpiryDateBetween(today, warnUntil),
+                documentRepository.countByExpiryDateAfter(warnUntil),
+                documentRepository.countByExpiryDateIsNull(),
+                warningDays);
+    }
+
+    private MaintenanceSummary maintenanceSummary(LocalDate today) {
+        LocalDate since = today.minusDays(ACTIVITY_WINDOW_DAYS);
+        LocalDate dueUntil = today.plusDays(ACTIVITY_WINDOW_DAYS);
+        return new MaintenanceSummary(
+                maintenanceRepository.count(),
+                maintenanceRepository.sumCost(),
+                maintenanceRepository.countByServiceDateGreaterThanEqual(since),
+                maintenanceRepository.sumCostSince(since),
+                maintenanceRepository.findTopByOrderByServiceDateDesc()
+                        .map(MaintenanceRecord::getServiceDate)
+                        .orElse(null),
+                maintenanceRepository.countByNextServiceDateBetween(today, dueUntil));
+    }
+}

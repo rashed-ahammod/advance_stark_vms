@@ -1,6 +1,7 @@
 package com.example.stark_group_vms.repository;
 
 import com.example.stark_group_vms.entity.Driver;
+import com.example.stark_group_vms.enums.DriverStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
@@ -15,4 +16,6 @@ public interface DriverRepository extends JpaRepository<Driver, Long>, JpaSpecif
     boolean existsByLicenceNumberIgnoreCase(String licenceNumber);
 
     boolean existsByLicenceNumberIgnoreCaseAndIdNot(String licenceNumber, Long id);
+
+    long countByStatus(DriverStatus status);
 }

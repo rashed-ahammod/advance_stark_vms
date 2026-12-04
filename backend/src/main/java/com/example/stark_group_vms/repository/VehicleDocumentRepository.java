@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.Optional;
 
 @Repository
@@ -32,4 +33,15 @@ public interface VehicleDocumentRepository extends JpaRepository<VehicleDocument
     long countByVehicleId(Long vehicleId);
 
     void deleteByVehicleId(Long vehicleId);
+
+    // The dashboard's expiry counts. Expressed as plain date comparisons, which is
+    // exactly what DocumentExpiryStatus derives its answer from, so a count can
+    // never disagree with the status shown on a document.
+    long countByExpiryDateIsNull();
+
+    long countByExpiryDateBefore(LocalDate date);
+
+    long countByExpiryDateBetween(LocalDate from, LocalDate to);
+
+    long countByExpiryDateAfter(LocalDate date);
 }

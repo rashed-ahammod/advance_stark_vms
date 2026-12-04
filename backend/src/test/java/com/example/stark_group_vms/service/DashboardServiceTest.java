@@ -1,0 +1,167 @@
+package com.example.stark_group_vms.service;
+
+import com.example.stark_group_vms.config.DocumentProperties;
+import com.example.stark_group_vms.dto.DashboardSummaryResponse;
+import com.example.stark_group_vms.entity.MaintenanceRecord;
+import com.example.stark_group_vms.enums.DriverStatus;
+import com.example.stark_group_vms.enums.VehicleStatus;
+import com.example.stark_group_vms.repository.DriverRepository;
+import com.example.stark_group_vms.repository.MaintenanceRecordRepository;
+import com.example.stark_group_vms.repository.VehicleDocumentRepository;
+import com.example.stark_group_vms.repository.VehicleRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * The dashboard's arithmetic: which counts add up to which figure, and over what
+ * window. None of it is visible from the controller, which sees a finished object.
+ */
+class DashboardServiceTest {
+
+    private VehicleRepository vehicleRepository;
+    private DriverRepository driverRepository;
+    private VehicleDocumentRepository documentRepository;
+    private MaintenanceRecordRepository maintenanceRepository;
+    private DashboardService dashboardService;
+
+    @BeforeEach
+    void setUp() {
+        vehicleRepository = mock(VehicleRepository.class);
+        driverRepository = mock(DriverRepository.class);
+        documentRepository = mock(VehicleDocumentRepository.class);
+        maintenanceRepository = mock(MaintenanceRecordRepository.class);
+
+        DocumentProperties documentProperties = new DocumentProperties();
+        documentProperties.setExpiryWarningDays(30);
+
+        dashboardService = new DashboardService(vehicleRepository, driverRepository,
+                documentRepository, maintenanceRepository, documentProperties);
+
+        when(maintenanceRepository.sumCost()).thenReturn(BigDecimal.ZERO);
+        when(maintenanceRepository.sumCostSince(any())).thenReturn(BigDecimal.ZERO);
+        when(maintenanceRepository.findTopByOrderByServiceDateDesc())
+                .thenReturn(Optional.empty());
+    }
+
+    @Test
+    void activeVehiclesAreAvailablePlusInUse() {
+        when(vehicleRepository.count()).thenReturn(12L);
+        when(vehicleRepository.countByStatus(VehicleStatus.AVAILABLE)).thenReturn(5L);
+        when(vehicleRepository.countByStatus(VehicleStatus.IN_USE)).thenReturn(4L);
+        when(vehicleRepository.countByStatus(VehicleStatus.MAINTENANCE)).thenReturn(2L);
+        when(vehicleRepository.countByStatus(VehicleStatus.INACTIVE)).thenReturn(1L);
+
+        DashboardSummaryResponse.VehicleSummary vehicles =
+                dashboardService.getSummary().vehicles();
+
+        assertEquals(12L, vehicles.total());
+        assertEquals(9L, vehicles.active());
+        assertEquals(2L, vehicles.underMaintenance());
+        assertEquals(1L, vehicles.inactive());
+    }
+
+    @Test
+    void unassignedDriversAreTotalMinusTheDriversVehiclesPointAt() {
+        when(driverRepository.count()).thenReturn(8L);
+        when(vehicleRepository.countByDriverIsNotNull()).thenReturn(7L);
+        when(driverRepository.countByStatus(DriverStatus.ACTIVE)).thenReturn(6L);
+
+        DashboardSummaryResponse.DriverSummary drivers = dashboardService.getSummary().drivers();
+
+        assertEquals(8L, drivers.total());
+        assertEquals(7L, drivers.assigned());
+        assertEquals(1L, drivers.unassigned());
+        assertEquals(6L, drivers.active());
+    }
+
+    /** The counts must use the same boundaries DocumentExpiryStatus derives from. */
+    @Test
+    void documentCountsUseTheWarningWindowInclusively() {
+        LocalDate today = LocalDate.now();
+        when(documentRepository.count()).thenReturn(20L);
+        when(documentRepository.countByExpiryDateBefore(today)).thenReturn(3L);
+        when(documentRepository.countByExpiryDateBetween(today, today.plusDays(30)))
+                .thenReturn(4L);
+        when(documentRepository.countByExpiryDateAfter(today.plusDays(30))).thenReturn(11L);
+        when(documentRepository.countByExpiryDateIsNull()).thenReturn(2L);
+
+        DashboardSummaryResponse.DocumentSummary documents =
+                dashboardService.getSummary().documents();
+
+        assertEquals(20L, documents.total());
+        assertEquals(3L, documents.expired());
+        assertEquals(4L, documents.expiringSoon());
+        assertEquals(11L, documents.valid());
+        assertEquals(2L, documents.noExpiry());
+        assertEquals(30, documents.warningDays());
+    }
+
+    @Test
+    void aShorterWarningWindowIsReportedAndUsed() {
+        DocumentProperties sevenDays = new DocumentProperties();
+        sevenDays.setExpiryWarningDays(7);
+        DashboardService service = new DashboardService(vehicleRepository, driverRepository,
+                documentRepository, maintenanceRepository, sevenDays);
+        when(maintenanceRepository.sumCost()).thenReturn(BigDecimal.ZERO);
+        when(maintenanceRepository.sumCostSince(any())).thenReturn(BigDecimal.ZERO);
+
+        DashboardSummaryResponse.DocumentSummary documents = service.getSummary().documents();
+
+        assertEquals(7, documents.warningDays());
+        ArgumentCaptor<LocalDate> from = ArgumentCaptor.forClass(LocalDate.class);
+        ArgumentCaptor<LocalDate> to = ArgumentCaptor.forClass(LocalDate.class);
+        verify(documentRepository).countByExpiryDateBetween(from.capture(), to.capture());
+        assertEquals(LocalDate.now().plusDays(7), to.getValue());
+    }
+
+    @Test
+    void maintenanceWindowsAreThirtyDaysBackAndThirtyDaysAhead() {
+        when(maintenanceRepository.count()).thenReturn(15L);
+        when(maintenanceRepository.sumCost()).thenReturn(new BigDecimal("184500.25"));
+        when(maintenanceRepository.sumCostSince(any())).thenReturn(new BigDecimal("36200.00"));
+
+        DashboardSummaryResponse.MaintenanceSummary maintenance =
+                dashboardService.getSummary().maintenance();
+
+        assertEquals(15L, maintenance.totalRecords());
+        assertEquals(new BigDecimal("184500.25"), maintenance.totalCost());
+        assertEquals(new BigDecimal("36200.00"), maintenance.costLast30Days());
+
+        LocalDate today = LocalDate.now();
+        verify(maintenanceRepository).countByServiceDateGreaterThanEqual(today.minusDays(30));
+        verify(maintenanceRepository).countByNextServiceDateBetween(today, today.plusDays(30));
+    }
+
+    @Test
+    void anEmptyFleetReportsZeroAndNoLastService() {
+        DashboardSummaryResponse summary = dashboardService.getSummary();
+
+        assertEquals(0L, summary.vehicles().total());
+        assertEquals(0L, summary.documents().total());
+        assertEquals(BigDecimal.ZERO, summary.maintenance().totalCost());
+        assertNull(summary.maintenance().lastServiceDate());
+    }
+
+    @Test
+    void lastServiceDateComesFromTheMostRecentRecord() {
+        MaintenanceRecord latest = new MaintenanceRecord();
+        latest.setServiceDate(LocalDate.of(2026, 11, 28));
+        when(maintenanceRepository.findTopByOrderByServiceDateDesc())
+                .thenReturn(Optional.of(latest));
+
+        assertEquals(LocalDate.of(2026, 11, 28),
+                dashboardService.getSummary().maintenance().lastServiceDate());
+    }
+}

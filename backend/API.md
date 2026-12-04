@@ -909,6 +909,112 @@ GET /api/maintenance?vehicleId=7
 
 ---
 
+### 2.28 Dashboard Summary
+* **Method:** `GET`
+* **Endpoint:** `/api/dashboard/summary`
+
+One request for the whole fleet's figures, so a dashboard does not have to call
+every list endpoint and add things up itself. Every number is counted from the
+real tables when the request arrives: nothing is cached, seeded or stored, so no
+figure here can drift away from the rows it describes.
+
+`asOf` is the date every section was computed against, read once per request so
+the document, maintenance and expiry figures all describe the same day.
+
+#### Success Response (`200 OK`)
+```json
+{
+  "asOf": "2026-12-04",
+  "vehicles": {
+    "total": 4,
+    "active": 2,
+    "available": 1,
+    "inUse": 1,
+    "underMaintenance": 1,
+    "inactive": 1,
+    "withDriver": 2,
+    "withoutDriver": 2
+  },
+  "drivers": {
+    "total": 4,
+    "active": 2,
+    "onLeave": 1,
+    "suspended": 1,
+    "inactive": 0,
+    "assigned": 2,
+    "unassigned": 2
+  },
+  "documents": {
+    "total": 4,
+    "expired": 1,
+    "expiringSoon": 1,
+    "valid": 1,
+    "noExpiry": 1,
+    "warningDays": 30
+  },
+  "maintenance": {
+    "totalRecords": 3,
+    "totalCost": 14500.00,
+    "recordsLast30Days": 2,
+    "costLast30Days": 4500.00,
+    "lastServiceDate": "2026-12-03",
+    "dueInNext30Days": 1
+  }
+}
+```
+
+**`vehicles`**
+
+| Field | Meaning |
+| :--- | :--- |
+| `total` | Every vehicle |
+| `active` | `available + inUse` — in service, on the road or waiting for its next trip |
+| `available`, `inUse`, `underMaintenance`, `inactive` | One per `VehicleStatus`; these four add up to `total` |
+| `withDriver`, `withoutDriver` | Whether a driver is assigned; these add up to `total` |
+
+`underMaintenance` is the `MAINTENANCE` status, which is also what
+`GET /api/vehicles?status=MAINTENANCE` returns.
+
+**`drivers`**
+
+| Field | Meaning |
+| :--- | :--- |
+| `total` | Every driver |
+| `active`, `onLeave`, `suspended`, `inactive` | One per `DriverStatus`; these add up to `total` |
+| `assigned`, `unassigned` | Whether a vehicle points at the driver; these add up to `total` |
+
+`assigned` is counted from the vehicles, not from a flag on the driver, so it
+cannot disagree with `vehicles.withDriver`.
+
+**`documents`**
+
+| Field | Meaning |
+| :--- | :--- |
+| `total` | Every uploaded document |
+| `expired`, `expiringSoon`, `valid`, `noExpiry` | One per `DocumentExpiryStatus`; these add up to `total` |
+| `warningDays` | The window `expiringSoon` uses, so a client can label it honestly |
+
+The four counts use the same boundaries a single document reports, so each one
+matches `GET /api/documents?expiryStatus=...` exactly. `warningDays` is
+configuration: set `DOCUMENT_EXPIRY_WARNING_DAYS` (section 4) and both this
+figure and the counts move together.
+
+**`maintenance`**
+
+| Field | Meaning |
+| :--- | :--- |
+| `totalRecords` | Every maintenance record |
+| `totalCost` | The sum of every `cost`; records with no cost count as zero |
+| `recordsLast30Days` | Services dated in the last 30 days, today included |
+| `costLast30Days` | What those services cost |
+| `lastServiceDate` | The most recent `serviceDate`, or `null` with no records |
+| `dueInNext30Days` | Records whose `nextServiceDate` falls between today and 30 days out |
+
+An empty fleet returns zeros rather than nulls, except `lastServiceDate`, which
+is `null` because there is no date to report.
+
+---
+
 ## 3. Error Responses
 
 ### 3.1 Duplicate Resource (`409 Conflict`)
