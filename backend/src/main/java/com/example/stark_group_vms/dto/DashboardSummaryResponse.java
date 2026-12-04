@@ -64,13 +64,24 @@ public record DashboardSummaryResponse(
     ) {
     }
 
-    /** The same four states a document reports, counted across the fleet. */
+    /**
+     * The same four states a document reports, counted across the fleet.
+     *
+     * <p>Only current papers are counted. A renewed insurance did expire, but it is
+     * not a problem any more, and counting it would mean {@code expired} could never
+     * fall however diligently the paperwork was kept up. The replaced papers are
+     * reported on their own, as {@code archived}.
+     *
+     * <p>{@code total} is therefore the current papers, and the four states add up
+     * to it. The whole table is {@code total + archived}.
+     */
     public record DocumentSummary(
             long total,
             long expired,
             long expiringSoon,
             long valid,
             long noExpiry,
+            long archived,
             int warningDays
     ) {
     }

@@ -59,6 +59,8 @@ class DocumentControllerTest {
                 "application/pdf",
                 12_288L,
                 null,
+                false,
+                null,
                 LocalDateTime.now(),
                 LocalDateTime.now()
         );
@@ -141,5 +143,32 @@ class DocumentControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value(
                         org.hamcrest.Matchers.containsString("Cannot sort by 'content'")));
+    }
+
+    /** Omitting the parameter must ask for the current papers, not for everything. */
+    @Test
+    void getDocuments_withoutTheArchivedParameter_asksForCurrentPapers() throws Exception {
+        Page<VehicleDocumentResponse> page = new PageImpl<>(List.of(expiringDocument()),
+                PageRequest.of(0, 10), 1);
+        ArgumentCaptor<DocumentFilter> filter = ArgumentCaptor.forClass(DocumentFilter.class);
+        when(vehicleDocumentService.getAllDocuments(eq(0), eq(10), any(), any(),
+                filter.capture())).thenReturn(page);
+
+        mockMvc.perform(get("/api/documents")).andExpect(status().isOk());
+
+        org.junit.jupiter.api.Assertions.assertFalse(filter.getValue().archived());
+    }
+
+    @Test
+    void getDocuments_archived_passesThatThrough() throws Exception {
+        Page<VehicleDocumentResponse> page = new PageImpl<>(List.of(), PageRequest.of(0, 10), 0);
+        ArgumentCaptor<DocumentFilter> filter = ArgumentCaptor.forClass(DocumentFilter.class);
+        when(vehicleDocumentService.getAllDocuments(eq(0), eq(10), any(), any(),
+                filter.capture())).thenReturn(page);
+
+        mockMvc.perform(get("/api/documents").param("archived", "true"))
+                .andExpect(status().isOk());
+
+        org.junit.jupiter.api.Assertions.assertTrue(filter.getValue().archived());
     }
 }

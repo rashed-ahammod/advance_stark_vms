@@ -112,12 +112,17 @@ class DashboardServiceTest {
     @Test
     void documentCountsUseTheWarningWindowInclusively() {
         LocalDate today = LocalDate.now();
-        when(documentRepository.count()).thenReturn(20L);
-        when(documentRepository.countByExpiryDateBefore(today)).thenReturn(3L);
-        when(documentRepository.countByExpiryDateBetween(today, today.plusDays(30)))
+        when(documentRepository.countBySupersededByIsNull()).thenReturn(20L);
+        when(documentRepository.countBySupersededByIsNullAndExpiryDateBefore(today))
+                .thenReturn(3L);
+        when(documentRepository
+                .countBySupersededByIsNullAndExpiryDateBetween(today, today.plusDays(30)))
                 .thenReturn(4L);
-        when(documentRepository.countByExpiryDateAfter(today.plusDays(30))).thenReturn(11L);
-        when(documentRepository.countByExpiryDateIsNull()).thenReturn(2L);
+        when(documentRepository
+                .countBySupersededByIsNullAndExpiryDateAfter(today.plusDays(30)))
+                .thenReturn(11L);
+        when(documentRepository.countBySupersededByIsNullAndExpiryDateIsNull()).thenReturn(2L);
+        when(documentRepository.countBySupersededByIsNotNull()).thenReturn(6L);
 
         DashboardSummaryResponse.DocumentSummary documents =
                 dashboardService.getSummary().documents();
@@ -127,7 +132,10 @@ class DashboardServiceTest {
         assertEquals(4L, documents.expiringSoon());
         assertEquals(11L, documents.valid());
         assertEquals(2L, documents.noExpiry());
+        assertEquals(6L, documents.archived());
         assertEquals(30, documents.warningDays());
+        assertEquals(20L, documents.expired() + documents.expiringSoon()
+                + documents.valid() + documents.noExpiry());
     }
 
     @Test
@@ -144,7 +152,8 @@ class DashboardServiceTest {
         assertEquals(7, documents.warningDays());
         ArgumentCaptor<LocalDate> from = ArgumentCaptor.forClass(LocalDate.class);
         ArgumentCaptor<LocalDate> to = ArgumentCaptor.forClass(LocalDate.class);
-        verify(documentRepository).countByExpiryDateBetween(from.capture(), to.capture());
+        verify(documentRepository)
+                .countBySupersededByIsNullAndExpiryDateBetween(from.capture(), to.capture());
         assertEquals(LocalDate.now().plusDays(7), to.getValue());
     }
 

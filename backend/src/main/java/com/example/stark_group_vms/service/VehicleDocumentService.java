@@ -8,6 +8,7 @@ import com.example.stark_group_vms.dto.VehicleDocumentResponse;
 import com.example.stark_group_vms.entity.Vehicle;
 import com.example.stark_group_vms.entity.VehicleDocument;
 import com.example.stark_group_vms.entity.VehicleDocumentFile;
+import com.example.stark_group_vms.exception.ResourceInUseException;
 import com.example.stark_group_vms.exception.ResourceNotFoundException;
 import com.example.stark_group_vms.repository.VehicleDocumentFileRepository;
 import com.example.stark_group_vms.repository.VehicleDocumentRepository;
@@ -32,7 +33,11 @@ import java.util.stream.Collectors;
 @Service
 public class VehicleDocumentService {
 
-    private static final int MAX_PAGE_SIZE = 100;
+    public static final int MAX_PAGE_SIZE = 100;
+
+    /** Soonest to lapse first, which is the order this list exists to produce. */
+    public static final String DEFAULT_SORT_BY = "expiryDate";
+    public static final String DEFAULT_SORT_DIR = "asc";
 
     private final VehicleDocumentRepository documentRepository;
     private final VehicleDocumentFileRepository fileRepository;
@@ -53,7 +58,8 @@ public class VehicleDocumentService {
     }
 
     @Transactional(readOnly = true)
-    public Page<VehicleDocumentResponse> getDocuments(Long vehicleId, int page, int size) {
+    public Page<VehicleDocumentResponse> getDocuments(Long vehicleId, int page, int size,
+                                                      boolean archived) {
         requireVehicle(vehicleId);
         if (page < 0) {
             throw new IllegalArgumentException("Page index must not be less than zero");
@@ -69,12 +75,17 @@ public class VehicleDocumentService {
         // documents without an expiry date sort last.
         Pageable pageable = PageRequest.of(page, size,
                 Sort.by(Sort.Order.asc("expiryDate").nullsLast(), Sort.Order.desc("id")));
-        return documentRepository.findByVehicleId(vehicleId, pageable)
-                .map(this::toResponse);
+        // The current papers, unless the archive was asked for. A replaced paper is
+        // history: showing it beside the live one is how an expired document ends up
+        // looking like a problem long after it was dealt with.
+        Page<VehicleDocument> documents = archived
+                ? documentRepository.findByVehicleIdAndSupersededByIsNotNull(vehicleId, pageable)
+                : documentRepository.findByVehicleIdAndSupersededByIsNull(vehicleId, pageable);
+        return documents.map(this::toResponse);
     }
 
     /** The fields a client may sort the fleet-wide list by. */
-    private static final Set<String> SORTABLE_FIELDS = Set.of(
+    public static final Set<String> SORTABLE_FIELDS = Set.of(
             "id", "documentType", "documentNumber", "issueDate", "expiryDate",
             "fileName", "fileSize", "vehicleNumber", "uploadedAt", "updatedAt");
 
@@ -162,6 +173,41 @@ public class VehicleDocumentService {
         validateDates(details);
         validateUpload(upload);
 
+        return toResponse(store(vehicle, details, upload));
+    }
+
+    /**
+     * Renews a paper: stores the new one and marks the old one as superseded by it,
+     * in a single transaction, so there is never a moment where a vehicle has two
+     * current insurance papers or none.
+     *
+     * <p>The new document inherits its {@code documentType} from the one it
+     * replaces. A renewal is the same kind of paper by definition, and asking for
+     * the type again would only let it be answered wrongly.
+     */
+    @Transactional
+    public VehicleDocumentResponse renewDocument(Long vehicleId, Long documentId,
+                                                 VehicleDocument details,
+                                                 MultipartFile upload) {
+        VehicleDocument existing = findEntity(vehicleId, documentId);
+        if (existing.getSupersededBy() != null) {
+            throw new ResourceInUseException("Document " + documentId
+                    + " was already renewed by document " + existing.getSupersededBy().getId()
+                    + "; renew that one instead");
+        }
+
+        details.setDocumentType(existing.getDocumentType());
+        validateDates(details);
+        validateUpload(upload);
+
+        VehicleDocument renewal = store(existing.getVehicle(), details, upload);
+        existing.setSupersededBy(renewal);
+        documentRepository.save(existing);
+        return toResponse(renewal);
+    }
+
+    private VehicleDocument store(Vehicle vehicle, VehicleDocument details,
+                                  MultipartFile upload) {
         VehicleDocument document = new VehicleDocument();
         document.setVehicle(vehicle);
         copyMetadata(details, document);
@@ -174,8 +220,7 @@ public class VehicleDocumentService {
         file.setDocument(saved);
         file.setContent(readBytes(upload));
         fileRepository.save(file);
-
-        return toResponse(saved);
+        return saved;
     }
 
     /** Only the description is editable; replacing the file means deleting and re-uploading. */
@@ -191,6 +236,19 @@ public class VehicleDocumentService {
     @Transactional
     public void deleteDocument(Long vehicleId, Long documentId) {
         VehicleDocument existing = findEntity(vehicleId, documentId);
+
+        // Whatever this paper replaced becomes current again. Without this, deleting
+        // a renewal would leave the vehicle with an archived paper and no current one
+        // of that kind - worse than before the renewal, and invisible in every list.
+        List<VehicleDocument> predecessors =
+                documentRepository.findBySupersededById(existing.getId());
+        predecessors.forEach(predecessor -> predecessor.setSupersededBy(null));
+        if (!predecessors.isEmpty()) {
+            documentRepository.saveAll(predecessors);
+            // Flushed before the delete so the foreign key is already clear when it runs.
+            documentRepository.flush();
+        }
+
         // The file row points at the document, so it has to go first.
         fileRepository.deleteById(existing.getId());
         documentRepository.delete(existing);
@@ -203,14 +261,20 @@ public class VehicleDocumentService {
      */
     @Transactional
     public void deleteAllForVehicle(Long vehicleId) {
-        List<Long> documentIds = documentRepository
+        List<VehicleDocument> documents = documentRepository
                 .findByVehicleId(vehicleId, Pageable.unpaged())
-                .map(VehicleDocument::getId)
                 .getContent();
-        if (documentIds.isEmpty()) {
+        if (documents.isEmpty()) {
             return;
         }
-        fileRepository.deleteByIdIn(documentIds);
+
+        // The documents reference each other through renewals, so those references
+        // are cleared before the rows go, or the self foreign key refuses the delete.
+        documents.forEach(document -> document.setSupersededBy(null));
+        documentRepository.saveAll(documents);
+        documentRepository.flush();
+
+        fileRepository.deleteByIdIn(documents.stream().map(VehicleDocument::getId).toList());
         documentRepository.deleteByVehicleId(vehicleId);
     }
 

@@ -43,10 +43,16 @@ public class VehicleService {
         this.maintenanceService = maintenanceService;
     }
 
-    private static final int MAX_PAGE_SIZE = 100;
+    public static final int MAX_PAGE_SIZE = 100;
 
-    /** The fields a client may sort by. Anything else is rejected rather than ignored. */
-    private static final Set<String> SORTABLE_FIELDS = Set.of(
+    public static final String DEFAULT_SORT_BY = "id";
+    public static final String DEFAULT_SORT_DIR = "desc";
+
+    /**
+     * Public so {@code GET /api/meta} can report exactly what is enforced here. A
+     * client reading it is reading the rule, not a copy of it.
+     */
+    public static final Set<String> SORTABLE_FIELDS = Set.of(
             "id", "vehicleNumber", "vehicleType", "brand", "model", "manufacturingYear",
             "fuelType", "seatingCapacity", "driverName", "status", "createdAt", "updatedAt");
 
@@ -79,14 +85,15 @@ public class VehicleService {
     }
 
     private Sort resolveSort(String sortBy, String sortDir) {
-        String field = (sortBy == null || sortBy.isBlank()) ? "id" : sortBy.trim();
+        String field = (sortBy == null || sortBy.isBlank()) ? DEFAULT_SORT_BY : sortBy.trim();
         if (!SORTABLE_FIELDS.contains(field)) {
             String allowed = SORTABLE_FIELDS.stream().sorted().collect(Collectors.joining(", "));
             throw new IllegalArgumentException(
                     "Cannot sort by '" + field + "'. Allowed values: " + allowed);
         }
 
-        String direction = (sortDir == null || sortDir.isBlank()) ? "desc" : sortDir.trim();
+        String direction =
+                (sortDir == null || sortDir.isBlank()) ? DEFAULT_SORT_DIR : sortDir.trim();
         if (!direction.equalsIgnoreCase("asc") && !direction.equalsIgnoreCase("desc")) {
             throw new IllegalArgumentException(
                     "Invalid value '" + sortDir + "' for sortDir. Allowed values: asc, desc");

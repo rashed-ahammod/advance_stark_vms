@@ -42,7 +42,7 @@ class DashboardControllerTest {
                 LocalDate.of(2026, 12, 4),
                 new VehicleSummary(12, 9, 5, 4, 2, 1, 7, 5),
                 new DriverSummary(8, 6, 1, 1, 0, 7, 1, new LicenceSummary(2, 1, 4, 1, 30)),
-                new DocumentSummary(20, 3, 4, 11, 2, 30),
+                new DocumentSummary(20, 3, 4, 11, 2, 6, 30),
                 new MaintenanceSummary(15, new BigDecimal("184500.25"), 4,
                         new BigDecimal("36200.00"), LocalDate.of(2026, 11, 28), 3)));
 
@@ -60,6 +60,7 @@ class DashboardControllerTest {
                 .andExpect(jsonPath("$.drivers.licences.warningDays").value(30))
                 .andExpect(jsonPath("$.documents.expired").value(3))
                 .andExpect(jsonPath("$.documents.expiringSoon").value(4))
+                .andExpect(jsonPath("$.documents.archived").value(6))
                 .andExpect(jsonPath("$.documents.warningDays").value(30))
                 .andExpect(jsonPath("$.maintenance.totalRecords").value(15))
                 .andExpect(jsonPath("$.maintenance.totalCost").value(184500.25))
@@ -73,7 +74,7 @@ class DashboardControllerTest {
                 LocalDate.of(2026, 12, 4),
                 new VehicleSummary(0, 0, 0, 0, 0, 0, 0, 0),
                 new DriverSummary(0, 0, 0, 0, 0, 0, 0, new LicenceSummary(0, 0, 0, 0, 30)),
-                new DocumentSummary(0, 0, 0, 0, 0, 30),
+                new DocumentSummary(0, 0, 0, 0, 0, 0, 30),
                 new MaintenanceSummary(0, BigDecimal.ZERO, 0, BigDecimal.ZERO, null, 0)));
 
         mockMvc.perform(get("/api/dashboard/summary"))

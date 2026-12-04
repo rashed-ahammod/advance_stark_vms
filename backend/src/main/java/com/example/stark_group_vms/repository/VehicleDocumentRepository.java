@@ -10,6 +10,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -24,8 +25,25 @@ public interface VehicleDocumentRepository extends JpaRepository<VehicleDocument
     @EntityGraph(attributePaths = "vehicle")
     Page<VehicleDocument> findAll(Specification<VehicleDocument> specification, Pageable pageable);
 
+    /** Every document of a vehicle, archive included; used when the vehicle is deleted. */
     @EntityGraph(attributePaths = "vehicle")
     Page<VehicleDocument> findByVehicleId(Long vehicleId, Pageable pageable);
+
+    /** The vehicle's current papers: those nothing has replaced. */
+    @EntityGraph(attributePaths = "vehicle")
+    Page<VehicleDocument> findByVehicleIdAndSupersededByIsNull(Long vehicleId, Pageable pageable);
+
+    /** The vehicle's archive: the papers a renewal replaced. */
+    @EntityGraph(attributePaths = "vehicle")
+    Page<VehicleDocument> findByVehicleIdAndSupersededByIsNotNull(Long vehicleId,
+                                                                 Pageable pageable);
+
+    /**
+     * The papers this one replaced. At most one, since renewing an already renewed
+     * document is refused, but returned as a list so deleting cannot fail on a row
+     * that should not exist.
+     */
+    List<VehicleDocument> findBySupersededById(Long supersededById);
 
     /** Scoped by vehicle so a document cannot be read through the wrong vehicle's URL. */
     Optional<VehicleDocument> findByIdAndVehicleId(Long id, Long vehicleId);
@@ -37,11 +55,19 @@ public interface VehicleDocumentRepository extends JpaRepository<VehicleDocument
     // The dashboard's expiry counts. Expressed as plain date comparisons, which is
     // exactly what DocumentExpiryStatus derives its answer from, so a count can
     // never disagree with the status shown on a document.
-    long countByExpiryDateIsNull();
+    //
+    // All of them are restricted to current papers: a renewed insurance did expire,
+    // but it is not a problem any more, and counting it would mean the fleet's
+    // expired figure could never fall.
+    long countBySupersededByIsNull();
 
-    long countByExpiryDateBefore(LocalDate date);
+    long countBySupersededByIsNotNull();
 
-    long countByExpiryDateBetween(LocalDate from, LocalDate to);
+    long countBySupersededByIsNullAndExpiryDateIsNull();
 
-    long countByExpiryDateAfter(LocalDate date);
+    long countBySupersededByIsNullAndExpiryDateBefore(LocalDate date);
+
+    long countBySupersededByIsNullAndExpiryDateBetween(LocalDate from, LocalDate to);
+
+    long countBySupersededByIsNullAndExpiryDateAfter(LocalDate date);
 }

@@ -71,11 +71,33 @@ insurance paper cannot be judged by different calendars.
 | `contentType` | `String` | Read-only | Taken from the upload | `"application/pdf"` |
 | `fileSize` | `Long` | Read-only | Bytes | `24576` |
 | `notes` | `String` | No | Nullable | `"Comprehensive cover"` |
+| `archived` | `boolean` | Read-only | True once a renewal has replaced this paper | `false` |
+| `supersededById` | `Long` | Read-only | The document that replaced this one, or `null` while it is current | `null` |
 | `uploadedAt` | `LocalDateTime` | Read-only | Auto-set on upload | `"2026-12-04T09:00:00"` |
 | `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-12-04T09:00:00"` |
 
-A vehicle may hold several documents of the same type: renewing an insurance
-policy adds a document rather than replacing one, so the history is kept.
+**Current papers and the archive.** A vehicle may hold several documents of the
+same type, because renewing a policy adds a document rather than overwriting one -
+the old paper is kept. What tells them apart is `supersededById`: a document with
+it null is the *current* paper of its kind, and one with it set has been replaced
+and is *archived*.
+
+This matters for more than tidiness. An insurance that lapsed and was renewed last
+week is history, not a problem, but something has to say so - otherwise the fleet's
+`expired` count can never fall however promptly the paperwork is renewed, and the
+list of papers needing attention keeps naming one that was already dealt with.
+So:
+
+* Every document list returns the current papers, and `archived=true` returns the
+  archive instead (sections 2.16 and 2.23).
+* The dashboard's document counts are of current papers only, with the replaced
+  ones reported separately as `archived` (section 2.30).
+* An archived document still reports its real `expiryStatus`. It did lapse; it is
+  simply no longer being asked about.
+
+Renewing is a single request, section 2.19. Nothing is ever archived as a
+side effect of an ordinary upload: uploading a second insurance without renewing
+leaves both current, which is right when a vehicle genuinely carries two.
 
 **Expiry is never stored.** A document that was `VALID` yesterday is
 `EXPIRING_SOON` today without anything having written to it, so a stored column
@@ -164,7 +186,7 @@ message lists what was allowed.
 | `assigned` | `true` for vehicles that have a driver, `false` for those that do not |
 
 `assigned` is the list behind the dashboard's `vehicles.withDriver` and
-`vehicles.withoutDriver` counts (section 2.29). Omitting it does not narrow
+`vehicles.withoutDriver` counts (section 2.30). Omitting it does not narrow
 anything, which is not the same as `assigned=false`.
 
 `search` looks through `vehicleNumber`, `brand`, `model`, `color`, `driverName`
@@ -380,7 +402,7 @@ happens in the database. The boundaries are the ones in section 1.3, so a
 filtered list always agrees with the status each driver in it reports.
 
 `assigned` is the list behind the dashboard's `drivers.assigned` and
-`drivers.unassigned` counts (section 2.29): `assigned=false` is how a client
+`drivers.unassigned` counts (section 2.30): `assigned=false` is how a client
 finds the drivers who are free to take a vehicle. Omitting the parameter does not
 narrow anything, which is not the same as `assigned=false`.
 
@@ -672,6 +694,19 @@ The updated vehicle, in the usual vehicle shape.
 Ordered by soonest expiry first, with documents that never expire last, so the
 papers needing attention lead the list. `404` if the vehicle does not exist.
 
+* **Query Parameters:** `page`, `size`, and `archived`.
+
+| `archived` | Returns |
+| :--- | :--- |
+| omitted, or `false` | The vehicle's **current** papers |
+| `true` | The archive: papers a renewal replaced (section 2.19) |
+
+Unlike every other filter in this API, omitting `archived` does narrow the list -
+it is `false` by default rather than "do not narrow". That is deliberate: a paper
+that was deliberately replaced should not keep appearing beside the live one. A
+vehicle's screen shows the current papers, and its document history is one request
+away with `archived=true`.
+
 #### Success Response (`200 OK`)
 ```json
 {
@@ -690,6 +725,8 @@ papers needing attention lead the list. `404` if the vehicle does not exist.
       "contentType": "application/pdf",
       "fileSize": 24576,
       "notes": "Comprehensive cover",
+      "archived": false,
+      "supersededById": null,
       "uploadedAt": "2026-12-04T09:00:00",
       "updatedAt": "2026-12-04T09:00:00"
     }
@@ -698,6 +735,9 @@ papers needing attention lead the list. `404` if the vehicle does not exist.
   "totalElements": 1
 }
 ```
+
+With `archived=true` the same shape comes back with `archived` true and
+`supersededById` naming the paper that replaced it.
 
 ---
 
@@ -748,7 +788,63 @@ The stored document's description.
 
 ---
 
-### 2.19 Download a Document's File
+### 2.19 Renew a Document
+* **Method:** `POST`
+* **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}/renew`
+* **Headers:** `Content-Type: multipart/form-data`
+
+Replaces a paper with its new copy in one request: the new file is stored and the
+old document is marked as superseded by it. The old paper is **not** deleted - it
+becomes archived, keeping the history - but it stops counting as a paper that
+needs attention.
+
+| Part | Required | Notes |
+| :--- | :--- | :--- |
+| `file` | **Yes** | The new document |
+| `documentNumber` | No | The new policy or token number |
+| `issueDate` | No | `YYYY-MM-DD` |
+| `expiryDate` | No | `YYYY-MM-DD`, not before `issueDate` |
+| `notes` | No | |
+
+There is no `documentType` part. A renewal is the same kind of paper by
+definition, so the type is taken from the document being replaced; sending one is
+ignored rather than honoured, which is the point - it cannot be answered wrongly
+and turn an insurance renewal into a registration.
+
+The file limits are the ones in section 2.18, and they are checked before anything
+is written, so a refused renewal leaves neither a new document nor an orphaned
+file behind.
+
+```bash
+curl -X POST http://localhost:9001/api/vehicles/1/documents/4/renew   -H "Authorization: Bearer $TOKEN"   -F "file=@insurance-2027.pdf;type=application/pdf"   -F "documentNumber=INS-2027-0001"   -F "expiryDate=2028-01-01"
+```
+
+| Situation | Result |
+| :--- | :--- |
+| Vehicle or document does not exist | `404` |
+| The document was already renewed | `409` - `"Document 4 was already renewed by document 5; renew that one instead"` |
+| `file` part missing | `400` - `"Required file part 'file' is missing"` |
+| File type or size not allowed | `400` - as in section 2.18 |
+| `expiryDate` before `issueDate` | `400` - `"Expiry date must not be before the issue date"` |
+
+Renewing an already renewed paper is refused rather than quietly allowed, because
+it would fork the history: two papers each claiming to replace the same one. Renew
+the current document instead, which chains cleanly - a paper may be renewed, and
+its replacement renewed again, as often as the vehicle lives.
+
+#### Success Response (`201 Created`)
+The **new** document, with `archived` false and `supersededById` null. Fetching the
+old one afterwards shows `archived` true and `supersededById` pointing at this new
+id.
+
+**Deleting a renewal.** If the new document is deleted (section 2.22), the paper it
+replaced becomes current again. Without that, deleting a renewal would leave the
+vehicle with an archived paper and no current one of that kind - worse than before
+the renewal, and invisible in every list.
+
+---
+
+### 2.20 Download a Document's File
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}/file`
 
@@ -763,7 +859,7 @@ can read the file name on a cross-origin download.
 
 ---
 
-### 2.20 Update a Document's Description
+### 2.21 Update a Document's Description
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
 * **Headers:** `Content-Type: application/json`
@@ -786,7 +882,7 @@ The updated description, with `fileName`, `contentType` and `fileSize` unchanged
 
 ---
 
-### 2.21 Delete a Document
+### 2.22 Delete a Document
 * **Method:** `DELETE`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
 
@@ -801,13 +897,13 @@ Empty response body.
 
 ---
 
-### 2.22 List Documents Across the Fleet
+### 2.23 List Documents Across the Fleet
 * **Method:** `GET`
 * **Endpoint:** `/api/documents?page=0&size=10`
 
 Read-only, and the one place that answers "what is about to lapse" without
 walking every vehicle. Creating, changing and deleting a document stay on the
-vehicle that owns it (sections 2.18, 2.20, 2.21).
+vehicle that owns it (sections 2.18, 2.21, 2.22).
 
 * **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
   plus the filters below.
@@ -817,10 +913,17 @@ vehicle that owns it (sections 2.18, 2.20, 2.21).
 | `expiryStatus` | `NO_EXPIRY`, `VALID`, `EXPIRING_SOON`, `EXPIRED` |
 | `documentType` | `REGISTRATION`, `TAX_TOKEN`, `INSURANCE`, `FITNESS_CERTIFICATE`, `ROUTE_PERMIT`, `OTHER` |
 | `vehicleId` | A vehicle id, to narrow to one vehicle |
+| `archived` | `false` (the default) for current papers, `true` for the archive |
 
 `expiryStatus` is a derived value, not a column, so the filter is translated into
 the date comparison that produces it and runs in the database: a page of expiring
 documents stays one query no matter how large the fleet grows.
+
+`archived` defaults to `false`, so this list answers "what is about to lapse"
+about papers that are actually in force. It combines with the others, which is how
+a renewal history is read: `archived=true&documentType=INSURANCE&vehicleId=1`. Note
+that `expiryStatus=EXPIRED` alone returns nothing once every lapsed paper has been
+renewed - which is the point of the figure.
 
 `search` looks through the vehicle's number, `documentNumber`, `fileName` and
 `notes`.
@@ -868,7 +971,7 @@ GET /api/documents?search=DHA-METRO&sortBy=vehicleNumber&sortDir=asc
 
 ---
 
-### 2.23 A Vehicle's Maintenance History
+### 2.24 A Vehicle's Maintenance History
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance?page=0&size=10`
 * **Query Parameters:** `page`, `size`, `sortBy`, `sortDir`
@@ -903,7 +1006,7 @@ if the vehicle does not exist.
 
 ---
 
-### 2.24 Get a Single Maintenance Record
+### 2.25 Get a Single Maintenance Record
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
@@ -912,7 +1015,7 @@ is a `404`.
 
 ---
 
-### 2.25 Record Maintenance
+### 2.26 Record Maintenance
 * **Method:** `POST`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance`
 * **Headers:** `Content-Type: application/json`
@@ -946,7 +1049,7 @@ The stored record.
 
 ---
 
-### 2.26 Update a Maintenance Record
+### 2.27 Update a Maintenance Record
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
@@ -955,7 +1058,7 @@ changes.
 
 ---
 
-### 2.27 Delete a Maintenance Record
+### 2.28 Delete a Maintenance Record
 * **Method:** `DELETE`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
@@ -967,13 +1070,13 @@ Empty response body.
 
 ---
 
-### 2.28 List Maintenance Across the Fleet
+### 2.29 List Maintenance Across the Fleet
 * **Method:** `GET`
 * **Endpoint:** `/api/maintenance?page=0&size=10`
 
 Read-only, for the questions that span the fleet: what one workshop has handled
 this quarter, every brake job this year, what a vehicle has cost. Recording and
-editing stay on the vehicle (sections 2.25 to 2.27).
+editing stay on the vehicle (sections 2.26 to 2.28).
 
 * **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
   plus the filters below.
@@ -1006,7 +1109,7 @@ GET /api/maintenance?vehicleId=7
 
 ---
 
-### 2.29 Dashboard Summary
+### 2.30 Dashboard Summary
 * **Method:** `GET`
 * **Endpoint:** `/api/dashboard/summary`
 
@@ -1054,6 +1157,7 @@ the document, maintenance and expiry figures all describe the same day.
     "expiringSoon": 1,
     "valid": 1,
     "noExpiry": 1,
+    "archived": 2,
     "warningDays": 30
   },
   "maintenance": {
@@ -1109,12 +1213,18 @@ vehicle at all (section 2.11).
 
 | Field | Meaning |
 | :--- | :--- |
-| `total` | Every uploaded document |
+| `total` | The **current** documents: those no renewal has replaced |
 | `expired`, `expiringSoon`, `valid`, `noExpiry` | One per `DocumentExpiryStatus`; these add up to `total` |
+| `archived` | Papers a renewal replaced (section 2.19). The whole table is `total + archived` |
 | `warningDays` | The window `expiringSoon` uses, so a client can label it honestly |
 
+Only current papers are counted. A renewed insurance did expire, but it is not a
+problem any more, and counting it would mean `expired` could never fall however
+promptly the paperwork was kept up; see section 1.3.
+
 The four counts use the same boundaries a single document reports, so each one
-matches `GET /api/documents?expiryStatus=...` exactly. `warningDays` is
+matches `GET /api/documents?expiryStatus=...` exactly - which, like these counts,
+is about current papers unless asked otherwise. `warningDays` is
 configuration: set `DOCUMENT_EXPIRY_WARNING_DAYS` (section 4) and both this
 figure and the counts move together.
 
@@ -1131,6 +1241,80 @@ figure and the counts move together.
 
 An empty fleet returns zeros rather than nulls, except `lastServiceDate`, which
 is `null` because there is no date to report.
+
+---
+
+### 2.31 API Metadata
+* **Method:** `GET`
+* **Endpoint:** `/api/meta`
+
+The reference data a client needs to build its own forms, so it does not have to
+restate the API's values in its own code: every enum, the status moves a vehicle
+may make, what each list can be sorted by, and the limits a request has to
+respect.
+
+All of it is read from the constants this application already validates requests
+against - the enums themselves, `VehicleStatus.allowedTransitions()`, the sortable
+fields each list rejects anything outside of, and the `app.storage` and
+`app.documents` configuration - so it cannot describe an API different from the
+one being served. Add a `MaintenanceType` on the server and every client's
+dropdown gains it without being rebuilt.
+
+Authentication is required, like every other endpoint; a client fetches this once
+after logging in and keeps it for the session.
+
+#### Success Response (`200 OK`)
+```json
+{
+  "enums": {
+    "vehicleType": ["CAR", "SUV", "VAN", "MICROBUS", "BUS", "TRUCK", "PICKUP", "MOTORCYCLE"],
+    "fuelType": ["PETROL", "DIESEL", "OCTANE", "CNG", "LPG", "HYBRID", "ELECTRIC"],
+    "vehicleStatus": ["AVAILABLE", "IN_USE", "MAINTENANCE", "INACTIVE"],
+    "driverStatus": ["ACTIVE", "INACTIVE", "ON_LEAVE", "SUSPENDED"],
+    "documentType": ["REGISTRATION", "TAX_TOKEN", "INSURANCE", "FITNESS_CERTIFICATE", "ROUTE_PERMIT", "OTHER"],
+    "maintenanceType": ["ROUTINE_SERVICE", "OIL_CHANGE", "TYRE_CHANGE", "BRAKE_SERVICE", "ENGINE_REPAIR", "BODY_REPAIR", "ELECTRICAL", "AC_SERVICE", "INSPECTION", "ACCIDENT_REPAIR", "OTHER"],
+    "expiryStatus": ["NO_EXPIRY", "VALID", "EXPIRING_SOON", "EXPIRED"]
+  },
+  "vehicleStatusTransitions": {
+    "AVAILABLE": ["IN_USE", "MAINTENANCE", "INACTIVE"],
+    "IN_USE": ["AVAILABLE", "MAINTENANCE"],
+    "MAINTENANCE": ["AVAILABLE", "INACTIVE"],
+    "INACTIVE": ["AVAILABLE", "MAINTENANCE"]
+  },
+  "lists": {
+    "vehicles": { "sortableFields": ["brand", "createdAt", "..."], "defaultSortBy": "id", "defaultSortDir": "desc" },
+    "drivers": { "sortableFields": ["createdAt", "dateOfBirth", "..."], "defaultSortBy": "id", "defaultSortDir": "desc" },
+    "documents": { "sortableFields": ["documentNumber", "documentType", "..."], "defaultSortBy": "expiryDate", "defaultSortDir": "asc" },
+    "maintenance": { "sortableFields": ["cost", "createdAt", "..."], "defaultSortBy": "serviceDate", "defaultSortDir": "desc" }
+  },
+  "limits": {
+    "maxPageSize": 100,
+    "defaultPageSize": 10,
+    "maxDocumentSizeBytes": 5242880,
+    "maxDocumentSize": "5 MB",
+    "allowedDocumentContentTypes": ["application/pdf", "image/jpeg", "image/png"],
+    "documentExpiryWarningDays": 30
+  }
+}
+```
+
+The `sortableFields` lists are abbreviated above; each is the full set from that
+list's own section (2.1, 2.6, 2.23, 2.29), sorted alphabetically - the same order
+the error for a rejected `sortBy` lists them in.
+
+**`vehicleStatusTransitions`** is the whole matrix, for deciding which controls a
+screen offers in general. For one vehicle, `GET /api/vehicles/{id}/status`
+(section 2.14) answers the same question about its current state and is the one to
+use before offering a move.
+
+**`limits`** is what a client checks against before sending, rather than after
+being refused: `maxDocumentSizeBytes` and `allowedDocumentContentTypes` let an
+upload form reject a file without a round trip, and `documentExpiryWarningDays`
+lets a label read "expires within 30 days" with the real number in it.
+
+**No display labels.** Turning `AC_SERVICE` into words is presentation, and a
+mechanical rendering would produce "Cng" and "Ac Service". The wording, and its
+translation, belongs to the client.
 
 ---
 
@@ -1467,6 +1651,12 @@ Vehicle documents are split in two. `vehicle_documents` holds the description an
 is the table every listing reads; `vehicle_document_files` holds the bytes under
 the same id, so a listing never loads a single file.
 
+`superseded_by_id` points at the document that replaced this one, and is a
+foreign key back into the same table. A row with it set is archived; a row with it
+null is a current paper. Because the table references itself, deleting documents
+means clearing that column on the rows that point at the ones going, which the
+service does before it deletes anything.
+
 ```sql
 CREATE TABLE vehicle_documents (
     id              bigint                          NOT NULL,
@@ -1478,7 +1668,8 @@ CREATE TABLE vehicle_documents (
     file_name       character varying(255)          NOT NULL,
     content_type    character varying(255)          NOT NULL,
     file_size       bigint                          NOT NULL,
-    notes           character varying(255),
+    notes            character varying(255),
+    superseded_by_id bigint,
     uploaded_at     timestamp(6) without time zone  NOT NULL,
     updated_at      timestamp(6) without time zone  NOT NULL,
     CONSTRAINT vehicle_documents_document_type_check CHECK (document_type::text = ANY (ARRAY['REGISTRATION','TAX_TOKEN','INSURANCE','FITNESS_CERTIFICATE','ROUTE_PERMIT','OTHER']::text[]))
@@ -1491,6 +1682,8 @@ ALTER TABLE vehicle_documents ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTI
 ALTER TABLE vehicle_documents ADD CONSTRAINT vehicle_documents_pkey PRIMARY KEY (id);
 ALTER TABLE vehicle_documents ADD CONSTRAINT fk_vehicle_documents_vehicle
     FOREIGN KEY (vehicle_id) REFERENCES vehicles (id);
+ALTER TABLE vehicle_documents ADD CONSTRAINT fk_vehicle_documents_superseded_by
+    FOREIGN KEY (superseded_by_id) REFERENCES vehicle_documents (id);
 
 CREATE TABLE vehicle_document_files (
     id      bigint NOT NULL,

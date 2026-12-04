@@ -6,10 +6,12 @@ import com.example.stark_group_vms.entity.VehicleDocument;
 import com.example.stark_group_vms.enums.DocumentExpiryStatus;
 import com.example.stark_group_vms.enums.DocumentType;
 import com.example.stark_group_vms.exception.GlobalExceptionHandler;
+import com.example.stark_group_vms.exception.ResourceInUseException;
 import com.example.stark_group_vms.exception.ResourceNotFoundException;
 import com.example.stark_group_vms.service.VehicleDocumentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -27,6 +29,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -67,6 +70,31 @@ class VehicleDocumentControllerTest {
                 "application/pdf",
                 24_576L,
                 "Comprehensive cover",
+                false,
+                null,
+                LocalDateTime.now(),
+                LocalDateTime.now()
+        );
+    }
+
+    /** The paper this one replaced: archived, and pointing at its replacement. */
+    private VehicleDocumentResponse archivedDocument() {
+        return new VehicleDocumentResponse(
+                4L,
+                1L,
+                "DHA-METRO-GA-12-3456",
+                DocumentType.INSURANCE,
+                "INS-2025-0001",
+                LocalDate.of(2025, 1, 1),
+                LocalDate.of(2026, 1, 1),
+                DocumentExpiryStatus.EXPIRED,
+                -338L,
+                "insurance-2025.pdf",
+                "application/pdf",
+                20_480L,
+                null,
+                true,
+                5L,
                 LocalDateTime.now(),
                 LocalDateTime.now()
         );
@@ -81,7 +109,7 @@ class VehicleDocumentControllerTest {
     void getDocuments_returnsPagedResponseJson() throws Exception {
         Page<VehicleDocumentResponse> page =
                 new PageImpl<>(List.of(sampleDocument()), PageRequest.of(0, 10), 1);
-        when(vehicleDocumentService.getDocuments(1L, 0, 10)).thenReturn(page);
+        when(vehicleDocumentService.getDocuments(1L, 0, 10, false)).thenReturn(page);
 
         mockMvc.perform(get("/api/vehicles/1/documents"))
                 .andExpect(status().isOk())
@@ -258,5 +286,98 @@ class VehicleDocumentControllerTest {
 
         mockMvc.perform(delete("/api/vehicles/1/documents/5"))
                 .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void renewDocument_valid_returns201WithTheNewPaper() throws Exception {
+        when(vehicleDocumentService.renewDocument(eq(1L), eq(4L), any(VehicleDocument.class),
+                any())).thenReturn(sampleDocument());
+
+        mockMvc.perform(multipart("/api/vehicles/1/documents/4/renew")
+                        .file(pdf())
+                        .param("documentNumber", "INS-2026-0001")
+                        .param("issueDate", "2026-01-01")
+                        .param("expiryDate", "2027-01-01"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(5))
+                .andExpect(jsonPath("$.archived").value(false))
+                .andExpect(jsonPath("$.expiryDate").value("2027-01-01"));
+    }
+
+    /** The kind of paper comes from the one being replaced, so it is not a part. */
+    @Test
+    void renewDocument_doesNotTakeADocumentType() throws Exception {
+        when(vehicleDocumentService.renewDocument(eq(1L), eq(4L), any(VehicleDocument.class),
+                any())).thenReturn(sampleDocument());
+        ArgumentCaptor<VehicleDocument> details =
+                ArgumentCaptor.forClass(VehicleDocument.class);
+
+        mockMvc.perform(multipart("/api/vehicles/1/documents/4/renew")
+                        .file(pdf())
+                        .param("documentType", "REGISTRATION"))
+                .andExpect(status().isCreated());
+
+        verify(vehicleDocumentService).renewDocument(eq(1L), eq(4L), details.capture(), any());
+        org.junit.jupiter.api.Assertions.assertNull(details.getValue().getDocumentType(),
+                "a documentType sent to renew must be ignored, not honoured");
+    }
+
+    @Test
+    void renewDocument_withoutAFile_returns400() throws Exception {
+        mockMvc.perform(multipart("/api/vehicles/1/documents/4/renew"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message")
+                        .value("Required file part 'file' is missing"));
+    }
+
+    @Test
+    void renewDocument_anAlreadyRenewedPaper_returns409() throws Exception {
+        when(vehicleDocumentService.renewDocument(eq(1L), eq(4L), any(VehicleDocument.class),
+                any())).thenThrow(new ResourceInUseException(
+                        "Document 4 was already renewed by document 5; renew that one instead"));
+
+        mockMvc.perform(multipart("/api/vehicles/1/documents/4/renew").file(pdf()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(
+                        "Document 4 was already renewed by document 5; renew that one instead"));
+    }
+
+    @Test
+    void renewDocument_forAMissingDocument_returns404() throws Exception {
+        when(vehicleDocumentService.renewDocument(eq(1L), eq(99L), any(VehicleDocument.class),
+                any())).thenThrow(new ResourceNotFoundException("Document not found with id: 99"));
+
+        mockMvc.perform(multipart("/api/vehicles/1/documents/99/renew").file(pdf()))
+                .andExpect(status().isNotFound());
+    }
+
+    /** Omitting the parameter must ask for the current papers, not for everything. */
+    @Test
+    void getDocuments_withoutTheArchivedParameter_asksForCurrentPapers() throws Exception {
+        Page<VehicleDocumentResponse> page =
+                new PageImpl<>(List.of(sampleDocument()), PageRequest.of(0, 10), 1);
+        when(vehicleDocumentService.getDocuments(1L, 0, 10, false)).thenReturn(page);
+
+        mockMvc.perform(get("/api/vehicles/1/documents"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].archived").value(false));
+
+        verify(vehicleDocumentService).getDocuments(1L, 0, 10, false);
+    }
+
+    @Test
+    void getDocuments_archived_returnsTheReplacedPapersPointingAtTheirReplacement()
+            throws Exception {
+        Page<VehicleDocumentResponse> page =
+                new PageImpl<>(List.of(archivedDocument()), PageRequest.of(0, 10), 1);
+        when(vehicleDocumentService.getDocuments(1L, 0, 10, true)).thenReturn(page);
+
+        mockMvc.perform(get("/api/vehicles/1/documents").param("archived", "true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(4))
+                .andExpect(jsonPath("$.content[0].archived").value(true))
+                .andExpect(jsonPath("$.content[0].supersededById").value(5))
+                // An archived paper still reports the truth about its own date.
+                .andExpect(jsonPath("$.content[0].expiryStatus").value("EXPIRED"));
     }
 }

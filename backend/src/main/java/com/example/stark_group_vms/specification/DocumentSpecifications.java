@@ -47,6 +47,14 @@ public final class DocumentSpecifications {
                 predicates.add(expiryPredicate(root, builder, filter, today, warningDays));
             }
 
+            // Always applied, unlike the others: a list is either the current papers
+            // or the archive, never both. Comparing the association itself reads the
+            // foreign key and adds no join.
+            Expression<?> supersededBy = root.get("supersededBy");
+            predicates.add(filter.archived()
+                    ? builder.isNotNull(supersededBy)
+                    : builder.isNull(supersededBy));
+
             return builder.and(predicates.toArray(new Predicate[0]));
         };
     }

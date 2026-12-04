@@ -35,9 +35,11 @@ public class DocumentController {
             @RequestParam(required = false) DocumentType documentType,
             @RequestParam(required = false) DocumentExpiryStatus expiryStatus,
             @RequestParam(required = false) Long vehicleId,
+            @RequestParam(defaultValue = "false") boolean archived,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDir) {
-        DocumentFilter filter = new DocumentFilter(search, documentType, expiryStatus, vehicleId);
+        DocumentFilter filter =
+                new DocumentFilter(search, documentType, expiryStatus, vehicleId, archived);
         return ResponseEntity.ok(PagedResponse.from(
                 vehicleDocumentService.getAllDocuments(page, size, sortBy, sortDir, filter)));
     }

@@ -109,14 +109,16 @@ public class DashboardService {
     private DocumentSummary documentSummary(LocalDate today) {
         int warningDays = documentProperties.getExpiryWarningDays();
         LocalDate warnUntil = today.plusDays(warningDays);
+        // Every count here is restricted to current papers; see DocumentSummary.
         return new DocumentSummary(
-                documentRepository.count(),
-                documentRepository.countByExpiryDateBefore(today),
+                documentRepository.countBySupersededByIsNull(),
+                documentRepository.countBySupersededByIsNullAndExpiryDateBefore(today),
                 // Inclusive at both ends, matching DocumentExpiryStatus: the expiry
                 // date is the last valid day and the window's last day still counts.
-                documentRepository.countByExpiryDateBetween(today, warnUntil),
-                documentRepository.countByExpiryDateAfter(warnUntil),
-                documentRepository.countByExpiryDateIsNull(),
+                documentRepository.countBySupersededByIsNullAndExpiryDateBetween(today, warnUntil),
+                documentRepository.countBySupersededByIsNullAndExpiryDateAfter(warnUntil),
+                documentRepository.countBySupersededByIsNullAndExpiryDateIsNull(),
+                documentRepository.countBySupersededByIsNotNull(),
                 warningDays);
     }
 

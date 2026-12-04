@@ -57,6 +57,20 @@ public class VehicleDocument {
 
     private String notes;
 
+    /**
+     * The document that replaced this one, set when it is renewed. Null means this
+     * is the current paper of its kind.
+     *
+     * <p>A reference to the replacement rather than a plain archived flag: it says
+     * which paper took over, so the chain of renewals can be walked, and nothing has
+     * to be deleted to keep the fleet's counts honest. An expired insurance that was
+     * renewed last week is history, not a problem, and this is what tells the two
+     * apart.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "superseded_by_id")
+    private VehicleDocument supersededBy;
+
     @Setter(AccessLevel.NONE)
     @CreationTimestamp
     @Column(updatable = false)

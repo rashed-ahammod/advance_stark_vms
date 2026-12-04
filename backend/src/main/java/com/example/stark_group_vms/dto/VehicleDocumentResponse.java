@@ -8,7 +8,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 
-/** A document's description. The bytes are fetched separately, from the file endpoint. */
+/**
+ * A document's description. The bytes are fetched separately, from the file
+ * endpoint.
+ *
+ * <p>{@code archived} says the paper has been replaced by a newer one. An archived
+ * document keeps its real {@code expiryStatus} - it did lapse - but it is left out
+ * of the lists and counts that ask what needs attention, because it does not.
+ */
 public record VehicleDocumentResponse(
         Long id,
         Long vehicleId,
@@ -23,6 +30,8 @@ public record VehicleDocumentResponse(
         String contentType,
         Long fileSize,
         String notes,
+        boolean archived,
+        Long supersededById,
         LocalDateTime uploadedAt,
         LocalDateTime updatedAt
 ) {
@@ -48,6 +57,10 @@ public record VehicleDocumentResponse(
                 document.getContentType(),
                 document.getFileSize(),
                 document.getNotes(),
+                document.getSupersededBy() != null,
+                // Reading only the id of a lazy reference does not load the row, so a
+                // page of documents still costs one query.
+                document.getSupersededBy() == null ? null : document.getSupersededBy().getId(),
                 document.getUploadedAt(),
                 document.getUpdatedAt()
         );

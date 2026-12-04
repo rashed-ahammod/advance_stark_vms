@@ -46,9 +46,10 @@ public class VehicleDocumentController {
     public ResponseEntity<PagedResponse<VehicleDocumentResponse>> getDocuments(
             @PathVariable Long vehicleId,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size) {
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "false") boolean archived) {
         return ResponseEntity.ok(PagedResponse.from(
-                vehicleDocumentService.getDocuments(vehicleId, page, size)));
+                vehicleDocumentService.getDocuments(vehicleId, page, size, archived)));
     }
 
     @GetMapping("/{documentId}")
@@ -104,6 +105,33 @@ public class VehicleDocumentController {
         VehicleDocumentResponse created =
                 vehicleDocumentService.createDocument(vehicleId, details, file);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
+    /**
+     * Renewal: the replacement file and its dates, with no {@code documentType} -
+     * it is the same kind of paper as the one being replaced, and is taken from it.
+     */
+    @PostMapping(path = "/{documentId}/renew", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<VehicleDocumentResponse> renewDocument(
+            @PathVariable Long vehicleId,
+            @PathVariable Long documentId,
+            @RequestPart("file") MultipartFile file,
+            @RequestParam(required = false) String documentNumber,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate issueDate,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate expiryDate,
+            @RequestParam(required = false) String notes) {
+
+        VehicleDocument details = new VehicleDocument();
+        details.setDocumentNumber(documentNumber);
+        details.setIssueDate(issueDate);
+        details.setExpiryDate(expiryDate);
+        details.setNotes(notes);
+
+        VehicleDocumentResponse renewal =
+                vehicleDocumentService.renewDocument(vehicleId, documentId, details, file);
+        return ResponseEntity.status(HttpStatus.CREATED).body(renewal);
     }
 
     @PutMapping("/{documentId}")

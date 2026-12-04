@@ -22,9 +22,13 @@ import java.util.stream.Collectors;
 @Service
 public class MaintenanceService {
 
-    private static final int MAX_PAGE_SIZE = 100;
+    public static final int MAX_PAGE_SIZE = 100;
 
-    private static final Set<String> SORTABLE_FIELDS = Set.of(
+    /** A history reads newest service first. */
+    public static final String DEFAULT_SORT_BY = "serviceDate";
+    public static final String DEFAULT_SORT_DIR = "desc";
+
+    public static final Set<String> SORTABLE_FIELDS = Set.of(
             "id", "serviceDate", "maintenanceType", "cost", "workshopName",
             "odometerReading", "nextServiceDate", "vehicleNumber", "createdAt", "updatedAt");
 
