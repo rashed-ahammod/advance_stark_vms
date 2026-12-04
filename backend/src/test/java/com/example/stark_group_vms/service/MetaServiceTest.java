@@ -1,6 +1,7 @@
 package com.example.stark_group_vms.service;
 
 import com.example.stark_group_vms.config.DocumentProperties;
+import com.example.stark_group_vms.config.ExportProperties;
 import com.example.stark_group_vms.config.PhotoProperties;
 import com.example.stark_group_vms.config.StorageProperties;
 import com.example.stark_group_vms.dto.MetaResponse;
@@ -33,6 +34,7 @@ class MetaServiceTest {
     private StorageProperties storageProperties;
     private DocumentProperties documentProperties;
     private PhotoProperties photoProperties;
+    private ExportProperties exportProperties;
     private MetaService metaService;
 
     @BeforeEach
@@ -40,7 +42,9 @@ class MetaServiceTest {
         storageProperties = new StorageProperties();
         documentProperties = new DocumentProperties();
         photoProperties = new PhotoProperties();
-        metaService = new MetaService(storageProperties, documentProperties, photoProperties);
+        exportProperties = new ExportProperties();
+        metaService = new MetaService(storageProperties, documentProperties, photoProperties,
+                exportProperties);
     }
 
     private static List<String> names(Enum<?>[] values) {
@@ -149,6 +153,9 @@ class MetaServiceTest {
         // checked an upload against the wrong pair would be refused by the server.
         assertEquals(512L * 1024, limits.maxPhotoSizeBytes());
         assertEquals(List.of("image/jpeg"), limits.allowedPhotoContentTypes());
+
+        exportProperties.setMaxRows(250);
+        assertEquals(250, metaService.getMeta().limits().maxExportRows());
     }
 
     @Test

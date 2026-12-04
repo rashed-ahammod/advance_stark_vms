@@ -1880,6 +1880,7 @@ after logging in and keeps it for the session.
     "maxPhotoSizeBytes": 2097152,
     "maxPhotoSize": "2 MB",
     "allowedPhotoContentTypes": ["image/jpeg", "image/png", "image/webp"],
+    "maxExportRows": 10000,
     "documentExpiryWarningDays": 30
   }
 }
@@ -1900,10 +1901,101 @@ upload form reject a file without a round trip, and `documentExpiryWarningDays`
 lets a label read "expires within 30 days" with the real number in it. The photo
 pair is reported separately because it is enforced separately: a photo form that
 checked against the document limits would offer a file the server then refuses.
+`maxExportRows` lets a screen warn that a download will be refused before the
+user waits for it (section 2.37).
 
 **No display labels.** Turning `AC_SERVICE` into words is presentation, and a
 mechanical rendering would produce "Cng" and "Ac Service". The wording, and its
 translation, belongs to the client.
+
+---
+
+### 2.37 CSV Exports
+* **Method:** `GET`
+* **Endpoints:**
+  * `/api/export/vehicles`
+  * `/api/export/drivers`
+  * `/api/export/documents`
+  * `/api/export/maintenance`
+  * `/api/export/assignments`
+
+Each list, as a CSV file. **Every endpoint takes the same filters and the same
+`sortBy`/`sortDir` as the list it exports** - sections 2.1, 2.7, 2.27, 2.33 and
+2.15 respectively - and the rows come from that list's own service, so the file
+is what the screen was showing. A download that disagreed with the screen it was
+taken from would be worse than no download: a spreadsheet gets forwarded and
+acted on long after the screen is closed.
+
+Under `/api/export` rather than `/api/vehicles/export`, which would have to be
+told apart from `/api/vehicles/{id}` by route precedence, and because one place
+for every export is easier to find than five.
+
+#### What is different from a list
+| | List | Export |
+| :--- | :--- | :--- |
+| `page`, `size` | Yes | **No.** An export is the whole filtered set |
+| Response | `PagedResponse` JSON | `text/csv`, as an attachment |
+| Too much data | Page through it | **Refused**, not truncated |
+
+#### Query Parameters
+Exactly the ones its list takes, minus `page` and `size`:
+
+| Export | Parameters |
+| :--- | :--- |
+| `vehicles` | `search`, `status`, `vehicleType`, `fuelType`, `driverId`, `assigned`, `sortBy`, `sortDir` |
+| `drivers` | `search`, `status`, `licenceExpiryStatus`, `assigned`, `sortBy`, `sortDir` |
+| `documents` | `search`, `documentType`, `expiryStatus`, `vehicleId`, `archived`, `sortBy`, `sortDir` |
+| `maintenance` | `search`, `maintenanceType`, `vehicleId`, `from`, `to`, `sortBy`, `sortDir` |
+| `assignments` | `search`, `vehicleId`, `driverId`, `active`, `from`, `to`, `sortBy`, `sortDir` |
+
+An unknown `sortBy` or a filter value outside its enum is the same `400` the list
+gives, with the same message: the export did not re-implement the rule, it called
+the list that enforces it.
+
+#### Success Response (`200 OK`)
+```
+Content-Type: text/csv;charset=UTF-8
+Content-Disposition: attachment; filename="vehicles-2026-12-05.csv"
+```
+```csv
+id,vehicleNumber,vehicleType,brand,model,manufacturingYear,color,...
+1,DHA-METRO-GA-12-3456,CAR,Toyota,Corolla,2023,"Silver, metallic",...
+2,DHA-METRO-KHA-11-2233,VAN,Nissan,Urvan,,,...
+```
+
+The columns are the fields of that list's response, in the same order, **derived
+ones included**: a driver export carries `licenceExpiryStatus` and
+`daysUntilLicenceExpiry`, a document export `expiryStatus` and `daysUntilExpiry`.
+Those are what the screen shows, so they are what the file has to show.
+
+| Detail | Why |
+| :--- | :--- |
+| The file begins with a UTF-8 byte order mark | Excel on Windows otherwise reads a UTF-8 file as the system code page and turns every Bengali name into rubbish. Three bytes, ignored by everything else |
+| Rows end `CRLF` | What RFC 4180 specifies and what Excel and LibreOffice expect |
+| A field containing a comma, a quote or a newline is quoted, and inner quotes doubled | RFC 4180 escaping. One comma in an address would otherwise shift every later column of that row - and the file would still open, silently wrong |
+| An absent value is an empty cell | Not the four letters `null`. An empty cell reads as "not recorded", which is what null means |
+| A cost is written plain | `12000.00`, never `1.2E+4` |
+| The file name carries the date | A folder of downloads all called `vehicles.csv` tells nobody which is which |
+| An empty list still returns a file | The header row alone, so the columns are visible and a client's parser has something to read |
+| `attachment`, unlike a photo | A CSV is saved and opened in a spreadsheet, never rendered in the page |
+
+**The export is a snapshot.** It is read in one repeatable-read transaction, so
+paging through a list that someone else is editing cannot skip a row or write one
+twice.
+
+#### Error Responses
+| Condition | Response |
+| :--- | :--- |
+| More rows than `app.export.max-rows` (10,000 by default) | `400` - `"This export would contain 42000 rows, which is more than the limit of 10000. Narrow it with the filters and try again"` |
+| Unknown `sortBy`, or a filter value outside its enum | `400`, as on the list |
+| `POST`, `PUT` or `DELETE` | `405` |
+| Missing or invalid token | `401` |
+
+The row limit is **refused, never silently applied**. A CSV that is missing rows
+but looks complete is the one failure here nobody would catch: it opens, it looks
+right, and it is wrong. The count is known from the first page's `totalElements`,
+so the refusal happens before a byte is written. `GET /api/meta` reports the limit
+as `limits.maxExportRows` so a client can warn before asking.
 
 ---
 
@@ -2060,6 +2152,8 @@ Uploaded documents are stored in the database, so their size is capped in
 | `spring.servlet.multipart.max-request-size` | `12MB` | |
 | `app.photos.max-file-size` | `2MB` (`MAX_PHOTO_SIZE`) | Largest vehicle or driver photo the application accepts |
 | `app.photos.allowed-content-types` | `image/jpeg,image/png,image/webp` | Images only; separate from the document types so a PDF cannot be uploaded as a photo |
+| `app.export.max-rows` | `10000` (`EXPORT_MAX_ROWS`) | Most rows one CSV export may contain. An export above it is refused, never truncated |
+| `app.export.page-size` | `100` | How many rows are read at a time while a file is written. Clamped to the page size the lists accept |
 | `app.documents.expiry-warning-days` | `30` (`DOCUMENT_EXPIRY_WARNING_DAYS`) | How far ahead a document counts as `EXPIRING_SOON` |
 
 Changing the warning window changes both the reported `expiryStatus` and what the

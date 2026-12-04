@@ -70,6 +70,7 @@ public record MetaResponse(
             long maxPhotoSizeBytes,
             String maxPhotoSize,
             List<String> allowedPhotoContentTypes,
+            int maxExportRows,
             int documentExpiryWarningDays
     ) {
     }
