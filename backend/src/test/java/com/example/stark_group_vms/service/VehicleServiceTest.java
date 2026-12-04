@@ -7,7 +7,6 @@ import com.example.stark_group_vms.entity.Vehicle;
 import com.example.stark_group_vms.enums.DriverStatus;
 import com.example.stark_group_vms.enums.VehicleStatus;
 import com.example.stark_group_vms.enums.VehicleType;
-import com.example.stark_group_vms.dto.VehicleResponse;
 import com.example.stark_group_vms.repository.DriverRepository;
 import com.example.stark_group_vms.repository.VehicleRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -213,5 +212,66 @@ class VehicleServiceTest {
         VehicleResponse updated = vehicleService.changeStatus(1L, VehicleStatus.MAINTENANCE);
 
         assertEquals(VehicleStatus.MAINTENANCE, updated.status());
+    }
+
+    @Test
+    void updateVehicle_withoutAnOdometer_keepsTheRecordedReading() {
+        Vehicle stored = storedVehicle(VehicleStatus.AVAILABLE);
+        stored.setCurrentOdometer(84500);
+        Vehicle body = updateBodyWithoutStatus();
+        assertNull(body.getCurrentOdometer(), "a new Vehicle must not default its odometer");
+
+        VehicleResponse updated = vehicleService.updateVehicle(1L, body);
+
+        assertEquals(84500, updated.currentOdometer(),
+                "an update that says nothing about the odometer must not erase it");
+    }
+
+    @Test
+    void updateVehicle_withAHigherOdometer_recordsIt() {
+        Vehicle stored = storedVehicle(VehicleStatus.AVAILABLE);
+        stored.setCurrentOdometer(84500);
+        Vehicle body = updateBodyWithoutStatus();
+        body.setCurrentOdometer(90000);
+
+        assertEquals(90000, vehicleService.updateVehicle(1L, body).currentOdometer());
+    }
+
+    /**
+     * A mistyped reading has to be correctable, so this endpoint accepts a lower
+     * figure. Recording a service never lowers it; see MaintenanceServiceTest.
+     */
+    @Test
+    void updateVehicle_withALowerOdometer_acceptsItAsACorrection() {
+        Vehicle stored = storedVehicle(VehicleStatus.AVAILABLE);
+        stored.setCurrentOdometer(850000);
+        Vehicle body = updateBodyWithoutStatus();
+        body.setCurrentOdometer(85000);
+
+        assertEquals(85000, vehicleService.updateVehicle(1L, body).currentOdometer());
+    }
+
+    @Test
+    void createVehicle_carriesTheOdometerThroughWhenGiven() {
+        Vehicle body = new Vehicle();
+        body.setVehicleNumber("DHA-METRO-GA-99-9999");
+        body.setVehicleType(VehicleType.TRUCK);
+        body.setBrand("Tata");
+        body.setModel("LPT");
+        body.setCurrentOdometer(12000);
+
+        assertEquals(12000, vehicleService.createVehicle(body).currentOdometer());
+    }
+
+    @Test
+    void createVehicle_withoutAnOdometer_leavesItUnknown() {
+        Vehicle body = new Vehicle();
+        body.setVehicleNumber("DHA-METRO-GA-88-8888");
+        body.setVehicleType(VehicleType.CAR);
+        body.setBrand("Toyota");
+        body.setModel("Axio");
+
+        assertNull(vehicleService.createVehicle(body).currentOdometer(),
+                "an unknown odometer is null, not zero");
     }
 }

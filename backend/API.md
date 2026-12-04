@@ -19,6 +19,7 @@
 | `color` | `String` | No | Nullable | `"Silver"` |
 | `fuelType` | `Enum` (`FuelType`) | No | Nullable (`PETROL`, `DIESEL`, `OCTANE`, `CNG`, `LPG`, `HYBRID`, `ELECTRIC`) | `"HYBRID"` |
 | `seatingCapacity` | `Integer` | No | Nullable | `5` |
+| `currentOdometer` | `Integer` | No | Nullable, not negative. Kept on update when omitted; see below | `84500` |
 | `driverId` | `Long` | Read-only | The assigned driver, or `null`. Changed only through section 2.11 / 2.12 | `7` |
 | `driverName` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"Rahim Uddin"` |
 | `driverPhone` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"+8801711000000"` |
@@ -27,6 +28,35 @@
 | `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-11-12T09:00:00"` |
 
 ---
+
+**The odometer only moves forward - but by which route matters.**
+`currentOdometer` is how far the vehicle has run, in kilometres, and `null` means
+no reading has ever been taken (not zero).
+
+It is kept up to date from two directions:
+
+| Route | Effect |
+| :--- | :--- |
+| Recording or correcting a service with an `odometerReading` (sections 2.26, 2.27) | Moves the vehicle's reading **forward only**. A reading at or below the current one is kept on the service and changes the vehicle not at all |
+| `POST` or `PUT /api/vehicles/{id}` with `currentOdometer` | Sets it to exactly that, even if lower |
+
+Services are often entered out of order - a workshop slip from three months ago
+gets typed in today - so treating the latest entry as the current reading would
+rewind the vehicle. Hence forward-only from that direction. But a mistyped reading
+(850000 for 85000) has to be correctable, or the figure stays wrong forever, so the
+vehicle's own endpoint accepts a lower number as a deliberate correction.
+
+**Omitting it on update keeps the stored value**, exactly as `status` does. A
+client that does not know about the field - or a form that does not include it -
+must not be able to erase a recorded odometer by sending an otherwise ordinary
+update. There is therefore no way to set it back to `null`: a reading that was
+taken can be corrected, not un-taken.
+
+It is also sortable (`sortBy=currentOdometer`), which answers "which vehicle has
+run the most"; vehicles with no reading sort last in both directions.
+
+Deleting a service record does **not** lower the vehicle's reading. The distance
+was covered whether or not the paperwork survives; correct the vehicle instead.
 
 ### 1.2 Driver
 
@@ -194,7 +224,8 @@ and `driverPhone`. Vehicle number is listed first because it is the field this
 search exists for: `search=GA-11` finds `DHA-METRO-GA-11-1111`.
 
 `sortBy` accepts `id`, `vehicleNumber`, `vehicleType`, `brand`, `model`,
-`manufacturingYear`, `fuelType`, `seatingCapacity`, `driverName`, `status`,
+`manufacturingYear`, `fuelType`, `seatingCapacity`, `currentOdometer`, `driverName`,
+`status`,
 `createdAt`, `updatedAt`.
 
 Examples:
@@ -222,6 +253,7 @@ GET /api/vehicles?driverId=7
       "color": "Silver",
       "fuelType": "HYBRID",
       "seatingCapacity": 5,
+      "currentOdometer": 84500,
       "driverId": null,
       "driverName": "Rahim Uddin",
       "driverPhone": "+8801711000000",
@@ -253,6 +285,7 @@ GET /api/vehicles?driverId=7
   "color": "Silver",
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
+  "currentOdometer": 84500,
   "driverId": null,
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
@@ -290,6 +323,7 @@ GET /api/vehicles?driverId=7
   "color": "Silver",
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
+  "currentOdometer": 84500,
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
   "status": "AVAILABLE"
@@ -308,6 +342,7 @@ GET /api/vehicles?driverId=7
   "color": "Silver",
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
+  "currentOdometer": 84500,
   "driverId": null,
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
@@ -335,6 +370,7 @@ GET /api/vehicles?driverId=7
   "color": "Black",
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
+  "currentOdometer": 84500,
   "driverName": "Karim Ahmed",
   "driverPhone": "+8801811000000",
   "status": "IN_USE"
@@ -353,6 +389,7 @@ GET /api/vehicles?driverId=7
   "color": "Black",
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
+  "currentOdometer": 84500,
   "driverId": null,
   "driverName": "Karim Ahmed",
   "driverPhone": "+8801811000000",
@@ -563,6 +600,7 @@ Rules:
   "color": "Silver",
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
+  "currentOdometer": 84500,
   "driverId": 7,
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
@@ -622,6 +660,7 @@ To go the other way - the drivers who are free to take a vehicle - use
   "color": "Silver",
   "fuelType": "HYBRID",
   "seatingCapacity": 5,
+  "currentOdometer": 84500,
   "driverId": 7,
   "driverName": "Rahim Uddin",
   "driverPhone": "+8801711000000",
@@ -1044,6 +1083,11 @@ future `serviceDate` is accepted, so planned work can be logged.
 | `cost` or `odometerReading` negative | `400` — `"Cost must not be negative"` |
 | `nextServiceDate` before `serviceDate` | `400` — `"Next service date must not be before the service date"` |
 
+**`odometerReading` also updates the vehicle**, if it is higher than the reading
+the vehicle already carries. A reading at or below it is still stored on the
+service but leaves the vehicle alone, so typing in an old workshop slip cannot
+rewind the vehicle's `currentOdometer`. See section 1.1.
+
 #### Success Response (`201 Created`)
 The stored record.
 
@@ -1054,7 +1098,9 @@ The stored record.
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
 A full replacement of the record's own fields; the vehicle it belongs to never
-changes.
+changes. The same validation as section 2.26 applies, and correcting
+`odometerReading` upward moves the vehicle's `currentOdometer` with it - correcting
+it downward does not pull the vehicle back.
 
 ---
 
@@ -1064,6 +1110,10 @@ changes.
 
 #### Success Response (`204 No Content`)
 Empty response body.
+
+Deleting a record does **not** lower the vehicle's `currentOdometer`. The distance
+was covered whether or not the paperwork survives; correct the vehicle through
+`PUT /api/vehicles/{id}` instead.
 
 > **Note.** Deleting a vehicle (section 2.5) deletes its maintenance history and
 > its documents first, so the foreign keys do not refuse the delete.
@@ -1421,7 +1471,7 @@ names what was allowed, so a client can correct the request without guessing.
   "timestamp": "2026-12-04T09:00:00",
   "status": 400,
   "error": "Bad Request",
-  "message": "Cannot sort by 'password'. Allowed values: brand, createdAt, driverName, fuelType, id, manufacturingYear, model, seatingCapacity, status, updatedAt, vehicleNumber, vehicleType"
+  "message": "Cannot sort by 'password'. Allowed values: brand, createdAt, currentOdometer, driverName, fuelType, id, manufacturingYear, model, seatingCapacity, status, updatedAt, vehicleNumber, vehicleType"
 }
 ```
 
@@ -1561,6 +1611,7 @@ CREATE TABLE vehicles (
     color              character varying(255),
     fuel_type          character varying(255),
     seating_capacity   integer,
+    current_odometer   integer,
     driver_id          bigint,
     driver_name        character varying(255),
     driver_phone       character varying(255),

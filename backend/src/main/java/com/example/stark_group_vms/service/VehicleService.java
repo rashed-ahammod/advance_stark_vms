@@ -54,7 +54,8 @@ public class VehicleService {
      */
     public static final Set<String> SORTABLE_FIELDS = Set.of(
             "id", "vehicleNumber", "vehicleType", "brand", "model", "manufacturingYear",
-            "fuelType", "seatingCapacity", "driverName", "status", "createdAt", "updatedAt");
+            "fuelType", "seatingCapacity", "currentOdometer", "driverName", "status",
+            "createdAt", "updatedAt");
 
     @Transactional(readOnly = true)
     public Page<VehicleResponse> getVehicles(int page, int size, String sortBy, String sortDir,
@@ -145,6 +146,16 @@ public class VehicleService {
         existing.setColor(updatedDetails.getColor());
         existing.setFuelType(updatedDetails.getFuelType());
         existing.setSeatingCapacity(updatedDetails.getSeatingCapacity());
+        // Kept when the body carries no reading, for the same reason as status: a
+        // client that does not know about the field must not be able to erase a
+        // recorded odometer by leaving it out of an otherwise ordinary update.
+        //
+        // A lower reading sent deliberately is accepted, because a mistyped reading
+        // has to be correctable. Only this endpoint can lower it; recording a
+        // service never does.
+        if (updatedDetails.getCurrentOdometer() != null) {
+            existing.setCurrentOdometer(updatedDetails.getCurrentOdometer());
+        }
         existing.setDriverName(updatedDetails.getDriverName());
         existing.setDriverPhone(updatedDetails.getDriverPhone());
         if (updatedDetails.getStatus() != null) {

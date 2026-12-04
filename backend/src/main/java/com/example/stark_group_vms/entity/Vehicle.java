@@ -6,6 +6,7 @@ import com.example.stark_group_vms.enums.VehicleType;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -51,6 +52,17 @@ public class Vehicle {
     private FuelType fuelType;
 
     private Integer seatingCapacity;
+
+    /**
+     * How far the vehicle has run, in kilometres. Null until a reading is recorded.
+     *
+     * <p>Stored rather than derived from the maintenance records: a reading can be
+     * taken any day, not only when the vehicle visits a workshop, and a fleet with
+     * no service history yet still has vehicles that have covered distance.
+     * Recording a service does keep it up to date - see {@code MaintenanceService}.
+     */
+    @PositiveOrZero(message = "Odometer reading must not be negative")
+    private Integer currentOdometer;
 
     /**
      * The driver currently assigned to this vehicle, or null when nobody is.

@@ -79,6 +79,7 @@ public class MaintenanceService {
         MaintenanceRecord record = new MaintenanceRecord();
         record.setVehicle(vehicle);
         copyFields(details, record);
+        advanceOdometer(vehicle, record.getOdometerReading());
 
         return MaintenanceRecordResponse.from(maintenanceRepository.save(record));
     }
@@ -89,6 +90,7 @@ public class MaintenanceService {
         MaintenanceRecord existing = findEntity(vehicleId, recordId);
         validateDates(details);
         copyFields(details, existing);
+        advanceOdometer(existing.getVehicle(), existing.getOdometerReading());
         return MaintenanceRecordResponse.from(maintenanceRepository.save(existing));
     }
 
@@ -112,6 +114,26 @@ public class MaintenanceService {
         to.setOdometerReading(from.getOdometerReading());
         to.setNextServiceDate(from.getNextServiceDate());
         to.setNotes(from.getNotes());
+    }
+
+    /**
+     * Moves the vehicle's odometer forward to a service reading, and only forward.
+     *
+     * <p>Services are often entered out of order - a workshop slip from three months
+     * ago gets typed in today - and taking the latest entry as the current reading
+     * would rewind the vehicle. So a reading at or below what the vehicle already
+     * shows is recorded on the service and changes nothing else; correcting the
+     * vehicle's own figure is done through the vehicle, not by back-dating a service.
+     */
+    private void advanceOdometer(Vehicle vehicle, Integer reading) {
+        if (reading == null) {
+            return;
+        }
+        Integer current = vehicle.getCurrentOdometer();
+        if (current == null || reading > current) {
+            vehicle.setCurrentOdometer(reading);
+            vehicleRepository.save(vehicle);
+        }
     }
 
     private void validateDates(MaintenanceRecord details) {

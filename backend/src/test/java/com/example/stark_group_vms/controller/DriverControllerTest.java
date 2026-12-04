@@ -410,7 +410,7 @@ class DriverControllerTest {
     void getAssignedVehicle_whenTheDriverHoldsOne_returnsIt() throws Exception {
         when(driverService.getAssignedVehicle(1L)).thenReturn(Optional.of(new VehicleResponse(
                 7L, "DHA-METRO-GA-12-3456", VehicleType.CAR, "Toyota", "Corolla", 2023,
-                "Silver", FuelType.HYBRID, 5, 1L, "Rahim Uddin", "+8801711000000",
+                "Silver", FuelType.HYBRID, 5, 84500, 1L, "Rahim Uddin", "+8801711000000",
                 VehicleStatus.IN_USE, LocalDateTime.now(), LocalDateTime.now())));
 
         mockMvc.perform(get("/api/drivers/1/vehicle"))
