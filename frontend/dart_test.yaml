@@ -1,0 +1,6 @@
+# The 'live' tag marks tests that talk to a running backend. Declared here so
+# the runner does not warn about an unknown tag; whether they run is decided by
+# the VMS_LIVE environment variable inside the file, because a skip set here
+# cannot be lifted from the command line.
+tags:
+  live:
