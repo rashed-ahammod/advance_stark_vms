@@ -1,0 +1,54 @@
+name: stark_vms_app
+description: "Stark Group VMS - advanced fleet management client."
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.4
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Icons the Cupertino widgets ask for; kept because the generated app refers to them.
+  cupertino_icons: ^1.0.8
+
+  # Networking. Retrofit generates the client from an annotated interface, so the
+  # endpoint list in lib/network is the only place a URL is written.
+  dio: ^5.11.1
+  retrofit: ^4.10.0
+
+  # Serialisation. Every response the backend documents in API.md has a model here.
+  json_annotation: ^4.12.0
+
+  # State. Riverpod 3: Notifier/NotifierProvider for state, Provider for wiring.
+  flutter_riverpod: ^3.5.0
+
+  # On-device storage for the session and the user's preferences.
+  hive_ce: ^2.23.3
+  # Pinned, not a range: 2.6.0 added a native build hook that compiles C, so it
+  # cannot be built or even tested without a host C compiler installed. 2.5.0 is
+  # pure Dart and does everything the session and preference stores need.
+  hive_ce_flutter: 2.5.0
+
+  # UI building blocks.
+  shadcn_ui: ^0.59.0
+  skeletonizer: ^3.0.0
+  infinite_scroll_pagination: ^5.1.1
+
+  # Dates and money. Declared rather than leant on as a transitive dependency of
+  # shadcn_ui, so an upgrade there cannot take DateFormat away.
+  intl: ^0.20.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^6.0.0
+  build_runner: ^2.17.1
+  json_serializable: ^6.15.2
+  retrofit_generator: ^10.3.3
+
+flutter:
+  uses-material-design: true
