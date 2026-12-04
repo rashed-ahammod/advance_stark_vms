@@ -244,10 +244,67 @@ upload returns is exactly the one every later read reports.
 These are **not** the document limits. A document may be a PDF and may be 5 MB;
 a photo may be neither. Sharing one setting between them would mean a PDF could
 be uploaded as a vehicle's photograph. Both pairs are reported by
-`GET /api/meta` (section 2.34) so a client can check an upload before sending it.
+`GET /api/meta` (section 2.35) so a client can check an upload before sending it.
 
 Deleting a vehicle or a driver deletes its photo. Deleting the photo leaves the
 vehicle or driver untouched.
+
+### 1.7 Alerts
+
+An alert is not a stored thing. It is a fact about today's date and a date in
+the data: a paper that has lapsed, a licence that is about to, a service that is
+overdue. The moment the paper is renewed or the service recorded, the alert is
+gone - nothing has to go round clearing them, because there was never a row to
+clear. This is why there is no acknowledge or dismiss: a dismissed alert would
+hide a problem that still exists, and the next read would have to decide whether
+to believe the dismissal or the dates.
+
+| Field | Type | Description | Example |
+| :--- | :--- | :--- | :--- |
+| `type` | `Enum` (`AlertType`) | What kind of problem (`DOCUMENT_EXPIRED`, `DOCUMENT_EXPIRING`, `LICENCE_EXPIRED`, `LICENCE_EXPIRING`, `MAINTENANCE_OVERDUE`, `MAINTENANCE_DUE`) | `"DOCUMENT_EXPIRED"` |
+| `severity` | `Enum` (`AlertSeverity`) | `CRITICAL` once the date has passed, `WARNING` while it is ahead | `"CRITICAL"` |
+| `vehicleId` | `Long` | The vehicle concerned, or `null` for a driver nobody has given one | `1` |
+| `vehicleNumber` | `String` | Its number, so a row needs no second request | `"DHA-METRO-GA-12-3456"` |
+| `driverId` | `Long` | The driver concerned, or `null` when no driver is involved | `7` |
+| `driverName` | `String` | Their name | `"Rahim Uddin"` |
+| `referenceId` | `Long` | The document or maintenance record the alert is about; `null` for a licence | `5` |
+| `referenceType` | `String` | That row's own type - a `DocumentType` or a `MaintenanceType` - as its enum name; `null` for a licence | `"INSURANCE"` |
+| `dueDate` | `LocalDate` | The date in question: an expiry date, or a next service date | `"2026-11-01"` |
+| `daysRemaining` | `Long` | Days from today to `dueDate`; negative once passed | `-34` |
+
+**Two severities, not five.** The only distinction that changes what anyone does
+is whether the date has already passed. The boundary is the one
+`DocumentExpiryStatus` uses: the due date itself is still today's business, so a
+paper expiring today is a `WARNING`, and yesterday's is `CRITICAL`.
+
+**No message text.** The server does not say "Insurance expired 34 days ago".
+Wording an alert is presentation, exactly as turning `AC_SERVICE` into words is,
+and this API leaves that to the client throughout (see section 2.35). What is
+here is everything a sentence needs: the kind, the urgency, who it is about, the
+date and the number of days. One `daysRemaining` renders both "14 days left" and
+"34 days overdue".
+
+**A licence alert names the vehicle, when there is one.** A lapsed licence is
+paperwork while the driver is idle. While they are holding a vehicle it means
+that vehicle is on the road with nobody licensed to drive it - and this is a real
+case, because section 2.11 refuses to *assign* a driver with an expired licence
+but a licence can lapse the day after it was assigned. Likewise a document alert
+names whoever is driving on that paper.
+
+**What is left out, and why:**
+
+| Not reported | Why |
+| :--- | :--- |
+| Archived documents | A renewed paper did expire, but it is not a problem any more. An alert nobody can clear is an alert everybody learns to ignore |
+| Papers and licences with no expiry date | They never lapse |
+| Services with no `nextServiceDate` | No plan was made, so nothing is due |
+| Every past `nextServiceDate` of a vehicle | Only the plan from the vehicle's **most recent** service counts. A next service date is a plan made at the last service; once the vehicle has been serviced again the old plan is history. Without this, a vehicle serviced monthly would report every past plan as overdue for ever |
+| A vehicle sitting in `MAINTENANCE` for weeks | Nothing records *when* the status changed, so the age of a status cannot be computed. Reporting it from `updatedAt` would make any edit look like a fresh move |
+
+The windows are not the feed's own: paperwork uses
+`app.documents.expiry-warning-days` and services the same 30 days
+`dueInNext30Days` uses, so the figures on the dashboard and the length of the
+list behind them cannot disagree.
 
 ## 2. API Endpoints
 
@@ -1435,6 +1492,10 @@ figure here can drift away from the rows it describes.
 `asOf` is the date every section was computed against, read once per request so
 the document, maintenance and expiry figures all describe the same day.
 
+The figures here are counts; `GET /api/dashboard/alerts` (section 2.34) is the
+same problems listed one by one. Both are built from the same queries and the
+same windows, so a badge and the list behind it cannot disagree.
+
 #### Success Response (`200 OK`)
 ```json
 {
@@ -1551,14 +1612,117 @@ figure and the counts move together.
 | `recordsLast30Days` | Services dated in the last 30 days, today included |
 | `costLast30Days` | What those services cost |
 | `lastServiceDate` | The most recent `serviceDate`, or `null` with no records |
-| `dueInNext30Days` | Records whose `nextServiceDate` falls between today and 30 days out |
+| `dueInNext30Days` | Vehicles whose **next** service falls between today and 30 days out |
+
+Only the plan made at each vehicle's most recent service counts towards
+`dueInNext30Days`, and overdue ones are not among them - the field says "next 30
+days". The alerts feed reports the same plans, overdue ones included and marked
+`CRITICAL`; see section 1.7 for why older plans are ignored.
 
 An empty fleet returns zeros rather than nulls, except `lastServiceDate`, which
 is `null` because there is no date to report.
 
 ---
 
-### 2.34 API Metadata
+### 2.34 Alerts Feed
+* **Method:** `GET`
+* **Endpoint:** `/api/dashboard/alerts`
+
+Everything in the fleet that needs attention, in one list, worst first. The
+summary says how many papers have lapsed; this says which ones. Section 1.7
+describes what an alert is, what is left out and why.
+
+Under `/api/dashboard` rather than beside the vehicles and drivers it talks
+about, because it is the dashboard's list and it matches the dashboard's counts.
+**Read-only:** `POST`, `PUT` and `DELETE` return `405`.
+
+#### Query Parameters
+| Parameter | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `page` | `int` | `0` | Zero-based page index |
+| `size` | `int` | `10` | Rows per page, capped at `100` |
+| `severity` | `Enum` | - | `CRITICAL` or `WARNING`. Omitted: both |
+| `type` | `Enum` | - | One `AlertType`, for a screen that shows only paperwork or only services |
+
+The two filters combine with `AND`, as everywhere else.
+
+**There is no `sortBy`.** The order *is* the feed: `severity` first, then the
+oldest `dueDate`, then a stable tie-break. Page one holds the fleet's most urgent
+problems whatever source they came from, which is why the three queries are
+merged and then sorted rather than sorted individually.
+
+**There is no `vehicleId` filter.** Everything a client could ask about one
+vehicle it already has from that vehicle's own documents and maintenance lists.
+This feed answers the opposite question: what, across the whole fleet, needs
+attention.
+
+**A badge needs no second endpoint.** `?severity=CRITICAL&size=1` returns the
+number in `totalElements` and one row, so the count behind a red dot is the same
+count as the list it opens.
+
+#### Success Response (`200 OK`)
+```json
+{
+  "content": [
+    {
+      "type": "DOCUMENT_EXPIRED",
+      "severity": "CRITICAL",
+      "vehicleId": 1,
+      "vehicleNumber": "DHA-METRO-GA-12-3456",
+      "driverId": 7,
+      "driverName": "Rahim Uddin",
+      "referenceId": 5,
+      "referenceType": "INSURANCE",
+      "dueDate": "2026-11-01",
+      "daysRemaining": -34
+    },
+    {
+      "type": "MAINTENANCE_OVERDUE",
+      "severity": "CRITICAL",
+      "vehicleId": 2,
+      "vehicleNumber": "DHA-METRO-KHA-11-2233",
+      "driverId": null,
+      "driverName": null,
+      "referenceId": 11,
+      "referenceType": "ROUTINE_SERVICE",
+      "dueDate": "2026-11-28",
+      "daysRemaining": -7
+    },
+    {
+      "type": "LICENCE_EXPIRING",
+      "severity": "WARNING",
+      "vehicleId": 1,
+      "vehicleNumber": "DHA-METRO-GA-12-3456",
+      "driverId": 7,
+      "driverName": "Rahim Uddin",
+      "referenceId": null,
+      "referenceType": null,
+      "dueDate": "2026-12-20",
+      "daysRemaining": 15
+    }
+  ],
+  "hasNext": false,
+  "totalElements": 3
+}
+```
+
+The same `PagedResponse` shape as every other list, and `totalElements` counts
+the alerts the filters matched rather than the whole feed.
+
+#### Error Responses
+| Condition | Response |
+| :--- | :--- |
+| `severity` or `type` not a member of its enum | `400` with the allowed values |
+| `size` above `100`, or a negative `page` | `400` |
+| `POST`, `PUT` or `DELETE` on this path | `405` |
+| Missing or invalid token | `401` |
+
+A page past the end is an empty `content` with the real `totalElements`, not an
+error.
+
+---
+
+### 2.35 API Metadata
 * **Method:** `GET`
 * **Endpoint:** `/api/meta`
 
@@ -1587,7 +1751,9 @@ after logging in and keeps it for the session.
     "driverStatus": ["ACTIVE", "INACTIVE", "ON_LEAVE", "SUSPENDED"],
     "documentType": ["REGISTRATION", "TAX_TOKEN", "INSURANCE", "FITNESS_CERTIFICATE", "ROUTE_PERMIT", "OTHER"],
     "maintenanceType": ["ROUTINE_SERVICE", "OIL_CHANGE", "TYRE_CHANGE", "BRAKE_SERVICE", "ENGINE_REPAIR", "BODY_REPAIR", "ELECTRICAL", "AC_SERVICE", "INSPECTION", "ACCIDENT_REPAIR", "OTHER"],
-    "expiryStatus": ["NO_EXPIRY", "VALID", "EXPIRING_SOON", "EXPIRED"]
+    "expiryStatus": ["NO_EXPIRY", "VALID", "EXPIRING_SOON", "EXPIRED"],
+    "alertType": ["DOCUMENT_EXPIRED", "DOCUMENT_EXPIRING", "LICENCE_EXPIRED", "LICENCE_EXPIRING", "MAINTENANCE_OVERDUE", "MAINTENANCE_DUE"],
+    "alertSeverity": ["CRITICAL", "WARNING"]
   },
   "vehicleStatusTransitions": {
     "AVAILABLE": ["IN_USE", "MAINTENANCE", "INACTIVE"],

@@ -10,6 +10,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -145,5 +146,48 @@ class MaintenanceServiceTest {
 
         assertEquals(95000, vehicle.getCurrentOdometer(),
                 "a corrected service reading cannot pull the vehicle backwards");
+    }
+
+    /**
+     * Two records can share a vehicle's latest service date - the same slip typed
+     * twice, or two jobs done the same day - and the query returns both. The feed
+     * must not then show one vehicle twice with two different next-service dates,
+     * so the later-entered record is the one that stands.
+     */
+    @Test
+    void dueBy_keepsOneRecordPerVehicle() {
+        LocalDate serviceDay = LocalDate.now().minusDays(10);
+        MaintenanceRecord earlier = dueRecord(1L, vehicle, serviceDay, LocalDate.now());
+        MaintenanceRecord later = dueRecord(2L, vehicle, serviceDay, LocalDate.now().plusDays(5));
+        Vehicle other = new Vehicle();
+        other.setId(2L);
+        MaintenanceRecord otherVehicle = dueRecord(3L, other, serviceDay, LocalDate.now());
+        when(maintenanceRepository.findDueByOnLatestRecord(any()))
+                .thenReturn(List.of(earlier, later, otherVehicle));
+
+        List<MaintenanceRecord> due = maintenanceService.dueBy(LocalDate.now().plusDays(30));
+
+        assertEquals(List.of(2L, 3L), due.stream().map(MaintenanceRecord::getId).toList());
+    }
+
+    @Test
+    void dueBy_asksTheDatabaseForTheWindowItWasGiven() {
+        LocalDate until = LocalDate.now().plusDays(30);
+        when(maintenanceRepository.findDueByOnLatestRecord(any())).thenReturn(List.of());
+
+        maintenanceService.dueBy(until);
+
+        verify(maintenanceRepository).findDueByOnLatestRecord(until);
+    }
+
+    private MaintenanceRecord dueRecord(long id, Vehicle owner, LocalDate serviceDate,
+                                        LocalDate nextServiceDate) {
+        MaintenanceRecord record = new MaintenanceRecord();
+        record.setId(id);
+        record.setVehicle(owner);
+        record.setMaintenanceType(MaintenanceType.ROUTINE_SERVICE);
+        record.setServiceDate(serviceDate);
+        record.setNextServiceDate(nextServiceDate);
+        return record;
     }
 }

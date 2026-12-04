@@ -27,24 +27,27 @@ import java.time.LocalDate;
 @Service
 public class DashboardService {
 
-    /** The window for "recent" spend and "due soon" services. */
+    /** The window for "recent" spend. The due-soon window is MaintenanceService's. */
     private static final int ACTIVITY_WINDOW_DAYS = 30;
 
     private final VehicleRepository vehicleRepository;
     private final DriverRepository driverRepository;
     private final VehicleDocumentRepository documentRepository;
     private final MaintenanceRecordRepository maintenanceRepository;
+    private final MaintenanceService maintenanceService;
     private final DocumentProperties documentProperties;
 
     public DashboardService(VehicleRepository vehicleRepository,
                             DriverRepository driverRepository,
                             VehicleDocumentRepository documentRepository,
                             MaintenanceRecordRepository maintenanceRepository,
+                            MaintenanceService maintenanceService,
                             DocumentProperties documentProperties) {
         this.vehicleRepository = vehicleRepository;
         this.driverRepository = driverRepository;
         this.documentRepository = documentRepository;
         this.maintenanceRepository = maintenanceRepository;
+        this.maintenanceService = maintenanceService;
         this.documentProperties = documentProperties;
     }
 
@@ -124,7 +127,13 @@ public class DashboardService {
 
     private MaintenanceSummary maintenanceSummary(LocalDate today) {
         LocalDate since = today.minusDays(ACTIVITY_WINDOW_DAYS);
-        LocalDate dueUntil = today.plusDays(ACTIVITY_WINDOW_DAYS);
+        LocalDate dueUntil = today.plusDays(MaintenanceService.DUE_SOON_WINDOW_DAYS);
+        // Counted from the same list the alerts feed reports, so the figure and the
+        // feed agree: one plan per vehicle, from its most recent service, and the
+        // overdue ones dropped because this field says "next 30 days".
+        long dueSoon = maintenanceService.dueBy(dueUntil).stream()
+                .filter(record -> !record.getNextServiceDate().isBefore(today))
+                .count();
         return new MaintenanceSummary(
                 maintenanceRepository.count(),
                 maintenanceRepository.sumCost(),
@@ -133,6 +142,6 @@ public class DashboardService {
                 maintenanceRepository.findTopByOrderByServiceDateDesc()
                         .map(MaintenanceRecord::getServiceDate)
                         .orElse(null),
-                maintenanceRepository.countByNextServiceDateBetween(today, dueUntil));
+                dueSoon);
     }
 }

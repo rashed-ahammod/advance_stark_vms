@@ -70,4 +70,14 @@ public interface VehicleDocumentRepository extends JpaRepository<VehicleDocument
     long countBySupersededByIsNullAndExpiryDateBetween(LocalDate from, LocalDate to);
 
     long countBySupersededByIsNullAndExpiryDateAfter(LocalDate date);
+
+    /**
+     * The current papers that have expired or expire by {@code until} - one query
+     * for both, because the alerts feed decides which is which from the date it
+     * already has. Papers with no expiry date never lapse, so they are excluded in
+     * the database rather than filtered out afterwards.
+     */
+    @EntityGraph(attributePaths = "vehicle")
+    List<VehicleDocument> findBySupersededByIsNullAndExpiryDateIsNotNullAndExpiryDateLessThanEqual(
+            LocalDate until);
 }

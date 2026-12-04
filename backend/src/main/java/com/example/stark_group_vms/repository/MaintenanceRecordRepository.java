@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -40,8 +41,8 @@ public interface MaintenanceRecordRepository extends JpaRepository<MaintenanceRe
     Optional<MaintenanceRecord> findTopByOrderByServiceDateDesc();
 
     /**
-     * The only two query strings in the codebase. A sum cannot be expressed as a
-     * derived method name, and loading every record to add them up in Java would
+     * The sums, and the one query a derived name cannot express. A sum cannot be
+     * written as a derived method name, and loading every record to add them up in Java would
      * get slower with every service ever recorded. Both are JPQL over the entity
      * model, not native SQL, so nothing here is tied to PostgreSQL. COALESCE keeps
      * an empty fleet returning zero rather than null.
@@ -52,4 +53,25 @@ public interface MaintenanceRecordRepository extends JpaRepository<MaintenanceRe
     @Query("select coalesce(sum(record.cost), 0) from MaintenanceRecord record "
             + "where record.serviceDate >= :from")
     BigDecimal sumCostSince(@Param("from") LocalDate from);
+
+    /**
+     * Services due by {@code until}, counting only each vehicle's **newest**
+     * record.
+     *
+     * <p>This restriction is the whole point of the query. A next service date is
+     * a plan made at the last service; once the vehicle has been serviced again,
+     * the old plan is history. Without the subquery, a vehicle serviced every
+     * month would report every past plan as overdue for ever - the same mistake as
+     * counting a renewed insurance paper among the expired ones.
+     *
+     * <p>Two records can share a vehicle's latest service date, so the caller
+     * keeps one per vehicle; see {@code MaintenanceService.dueBy}.
+     */
+    @Query("select record from MaintenanceRecord record join fetch record.vehicle "
+            + "where record.nextServiceDate is not null "
+            + "and record.nextServiceDate <= :until "
+            + "and record.serviceDate = ("
+            + "  select max(latest.serviceDate) from MaintenanceRecord latest "
+            + "  where latest.vehicle = record.vehicle)")
+    List<MaintenanceRecord> findDueByOnLatestRecord(@Param("until") LocalDate until);
 }

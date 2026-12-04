@@ -15,6 +15,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -34,6 +35,7 @@ class DashboardServiceTest {
     private DriverRepository driverRepository;
     private VehicleDocumentRepository documentRepository;
     private MaintenanceRecordRepository maintenanceRepository;
+    private MaintenanceService maintenanceService;
     private DashboardService dashboardService;
 
     @BeforeEach
@@ -46,8 +48,11 @@ class DashboardServiceTest {
         DocumentProperties documentProperties = new DocumentProperties();
         documentProperties.setExpiryWarningDays(30);
 
+        maintenanceService = mock(MaintenanceService.class);
+        when(maintenanceService.dueBy(any())).thenReturn(List.of());
         dashboardService = new DashboardService(vehicleRepository, driverRepository,
-                documentRepository, maintenanceRepository, documentProperties);
+                documentRepository, maintenanceRepository, maintenanceService,
+                documentProperties);
 
         when(maintenanceRepository.sumCost()).thenReturn(BigDecimal.ZERO);
         when(maintenanceRepository.sumCostSince(any())).thenReturn(BigDecimal.ZERO);
@@ -143,7 +148,7 @@ class DashboardServiceTest {
         DocumentProperties sevenDays = new DocumentProperties();
         sevenDays.setExpiryWarningDays(7);
         DashboardService service = new DashboardService(vehicleRepository, driverRepository,
-                documentRepository, maintenanceRepository, sevenDays);
+                documentRepository, maintenanceRepository, maintenanceService, sevenDays);
         when(maintenanceRepository.sumCost()).thenReturn(BigDecimal.ZERO);
         when(maintenanceRepository.sumCostSince(any())).thenReturn(BigDecimal.ZERO);
 
@@ -172,7 +177,29 @@ class DashboardServiceTest {
 
         LocalDate today = LocalDate.now();
         verify(maintenanceRepository).countByServiceDateGreaterThanEqual(today.minusDays(30));
-        verify(maintenanceRepository).countByNextServiceDateBetween(today, today.plusDays(30));
+        verify(maintenanceService).dueBy(today.plusDays(MaintenanceService.DUE_SOON_WINDOW_DAYS));
+    }
+
+    /**
+     * The figure says "next 30 days", so an overdue service is not one of them -
+     * and it comes from the same list the alerts feed reports, which is what keeps
+     * the dashboard's number and the feed's length from disagreeing.
+     */
+    @Test
+    void dueSoonCountsOnlyServicesStillAhead() {
+        LocalDate today = LocalDate.now();
+        when(maintenanceService.dueBy(any())).thenReturn(List.of(
+                dueRecord(today.minusDays(5)),
+                dueRecord(today),
+                dueRecord(today.plusDays(20))));
+
+        assertEquals(2, dashboardService.getSummary().maintenance().dueInNext30Days());
+    }
+
+    private MaintenanceRecord dueRecord(LocalDate nextServiceDate) {
+        MaintenanceRecord record = new MaintenanceRecord();
+        record.setNextServiceDate(nextServiceDate);
+        return record;
     }
 
     @Test

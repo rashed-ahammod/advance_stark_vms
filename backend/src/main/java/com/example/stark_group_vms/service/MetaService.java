@@ -7,6 +7,8 @@ import com.example.stark_group_vms.dto.MetaResponse;
 import com.example.stark_group_vms.dto.MetaResponse.Enums;
 import com.example.stark_group_vms.dto.MetaResponse.Limits;
 import com.example.stark_group_vms.dto.MetaResponse.ListMeta;
+import com.example.stark_group_vms.enums.AlertSeverity;
+import com.example.stark_group_vms.enums.AlertType;
 import com.example.stark_group_vms.enums.DocumentExpiryStatus;
 import com.example.stark_group_vms.enums.DocumentType;
 import com.example.stark_group_vms.enums.DriverStatus;
@@ -56,7 +58,9 @@ public class MetaService {
                 names(DriverStatus.values()),
                 names(DocumentType.values()),
                 names(MaintenanceType.values()),
-                names(DocumentExpiryStatus.values()));
+                names(DocumentExpiryStatus.values()),
+                names(AlertType.values()),
+                names(AlertSeverity.values()));
     }
 
     private static List<String> names(Enum<?>[] values) {

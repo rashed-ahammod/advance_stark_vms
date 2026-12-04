@@ -15,6 +15,9 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -23,6 +26,13 @@ import java.util.stream.Collectors;
 public class MaintenanceService {
 
     public static final int MAX_PAGE_SIZE = 100;
+
+    /**
+     * How far ahead a service counts as due soon. Public because the dashboard and
+     * the alerts feed both report on it, and a badge saying 7 over a list of 5
+     * would be two windows pretending to be one.
+     */
+    public static final int DUE_SOON_WINDOW_DAYS = 30;
 
     /** A history reads newest service first. */
     public static final String DEFAULT_SORT_BY = "serviceDate";
@@ -43,6 +53,28 @@ public class MaintenanceService {
                               VehicleRepository vehicleRepository) {
         this.maintenanceRepository = maintenanceRepository;
         this.vehicleRepository = vehicleRepository;
+    }
+
+    /**
+     * The services due by {@code until}, at most one per vehicle: the plan made at
+     * that vehicle's most recent service. Overdue ones are included - the query
+     * asks for dates up to {@code until}, not between today and it - so a caller
+     * wanting only the future filters by date.
+     *
+     * <p>Entities rather than responses, because the two callers need different
+     * things from them: the dashboard a count, the alerts feed an alert.
+     */
+    @Transactional(readOnly = true)
+    public List<MaintenanceRecord> dueBy(LocalDate until) {
+        // Two records can share a vehicle's latest service date, and both come back
+        // from the query. The later-entered one is the one that stands, so a vehicle
+        // appears once rather than twice with contradictory plans.
+        Map<Long, MaintenanceRecord> newestPerVehicle = new LinkedHashMap<>();
+        for (MaintenanceRecord record : maintenanceRepository.findDueByOnLatestRecord(until)) {
+            newestPerVehicle.merge(record.getVehicle().getId(), record,
+                    (kept, other) -> kept.getId() >= other.getId() ? kept : other);
+        }
+        return List.copyOf(newestPerVehicle.values());
     }
 
     /** One vehicle's history, most recent service first. */

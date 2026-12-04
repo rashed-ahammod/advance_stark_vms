@@ -34,7 +34,9 @@ public record MetaResponse(
             List<String> driverStatus,
             List<String> documentType,
             List<String> maintenanceType,
-            List<String> expiryStatus
+            List<String> expiryStatus,
+            List<String> alertType,
+            List<String> alertSeverity
     ) {
     }
 
