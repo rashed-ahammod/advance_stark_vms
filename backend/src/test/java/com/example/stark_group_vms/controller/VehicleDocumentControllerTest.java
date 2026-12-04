@@ -3,6 +3,7 @@ package com.example.stark_group_vms.controller;
 import com.example.stark_group_vms.dto.DocumentDownload;
 import com.example.stark_group_vms.dto.VehicleDocumentResponse;
 import com.example.stark_group_vms.entity.VehicleDocument;
+import com.example.stark_group_vms.enums.DocumentExpiryStatus;
 import com.example.stark_group_vms.enums.DocumentType;
 import com.example.stark_group_vms.exception.GlobalExceptionHandler;
 import com.example.stark_group_vms.exception.ResourceNotFoundException;
@@ -55,10 +56,13 @@ class VehicleDocumentControllerTest {
         return new VehicleDocumentResponse(
                 5L,
                 1L,
+                "DHA-METRO-GA-12-3456",
                 DocumentType.INSURANCE,
                 "INS-2026-0001",
                 LocalDate.of(2026, 1, 1),
                 LocalDate.of(2027, 1, 1),
+                DocumentExpiryStatus.VALID,
+                365L,
                 "insurance.pdf",
                 "application/pdf",
                 24_576L,
@@ -85,6 +89,8 @@ class VehicleDocumentControllerTest {
                 .andExpect(jsonPath("$.content[0].vehicleId").value(1))
                 .andExpect(jsonPath("$.content[0].documentType").value("INSURANCE"))
                 .andExpect(jsonPath("$.content[0].fileName").value("insurance.pdf"))
+                .andExpect(jsonPath("$.content[0].expiryStatus").value("VALID"))
+                .andExpect(jsonPath("$.content[0].daysUntilExpiry").value(365))
                 .andExpect(jsonPath("$.hasNext").value(false))
                 .andExpect(jsonPath("$.totalElements").value(1));
     }

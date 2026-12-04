@@ -52,10 +52,13 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `id` | `Long` | Read-only | Auto-generated primary key | `5` |
 | `vehicleId` | `Long` | Read-only | The owning vehicle, taken from the path | `1` |
+| `vehicleNumber` | `String` | Read-only | The owning vehicle's number, so a fleet-wide list needs no second lookup | `"DHA-METRO-GA-12-3456"` |
 | `documentType` | `Enum` (`DocumentType`) | **Yes** | `REGISTRATION`, `TAX_TOKEN`, `INSURANCE`, `FITNESS_CERTIFICATE`, `ROUTE_PERMIT`, `OTHER` | `"INSURANCE"` |
 | `documentNumber` | `String` | No | Nullable | `"INS-2026-0001"` |
 | `issueDate` | `LocalDate` | No | Nullable | `"2026-01-01"` |
 | `expiryDate` | `LocalDate` | No | Nullable; null means the paper does not expire | `"2027-01-01"` |
+| `expiryStatus` | `Enum` (`DocumentExpiryStatus`) | Read-only | Derived on every read: `NO_EXPIRY`, `VALID`, `EXPIRING_SOON`, `EXPIRED` | `"EXPIRING_SOON"` |
+| `daysUntilExpiry` | `Long` | Read-only | Days from today to `expiryDate`; negative once past, `null` when there is no expiry date | `16` |
 | `fileName` | `String` | Read-only | Taken from the upload, stripped of any directory part | `"insurance.pdf"` |
 | `contentType` | `String` | Read-only | Taken from the upload | `"application/pdf"` |
 | `fileSize` | `Long` | Read-only | Bytes | `24576` |
@@ -65,6 +68,22 @@
 
 A vehicle may hold several documents of the same type: renewing an insurance
 policy adds a document rather than replacing one, so the history is kept.
+
+**Expiry is never stored.** A document that was `VALID` yesterday is
+`EXPIRING_SOON` today without anything having written to it, so a stored column
+would be wrong the moment nobody updated it. `expiryStatus` and `daysUntilExpiry`
+are computed from `expiryDate` against the current date on every read.
+
+| Status | Meaning |
+| :--- | :--- |
+| `NO_EXPIRY` | No `expiryDate`; the paper cannot lapse |
+| `VALID` | Expires beyond the warning window |
+| `EXPIRING_SOON` | Expires today, or within the warning window |
+| `EXPIRED` | The expiry date has passed |
+
+The expiry date is the last valid day, so a document expiring **today** is
+`EXPIRING_SOON` with `daysUntilExpiry` of `0`, not `EXPIRED`. The warning window
+is `app.documents.expiry-warning-days`, 30 days by default; see section 4.
 
 ---
 
@@ -541,10 +560,13 @@ papers needing attention lead the list. `404` if the vehicle does not exist.
     {
       "id": 5,
       "vehicleId": 1,
+      "vehicleNumber": "DHA-METRO-GA-12-3456",
       "documentType": "INSURANCE",
       "documentNumber": "INS-2026-0001",
       "issueDate": "2026-01-01",
       "expiryDate": "2027-01-01",
+      "expiryStatus": "VALID",
+      "daysUntilExpiry": 393,
       "fileName": "insurance.pdf",
       "contentType": "application/pdf",
       "fileSize": 24576,
@@ -657,6 +679,73 @@ Empty response body.
 > **Note.** Deleting a vehicle (section 2.5) deletes its documents and their files
 > first, so no orphan is left behind and the delete is not refused by the foreign
 > key.
+
+---
+
+### 2.21 List Documents Across the Fleet
+* **Method:** `GET`
+* **Endpoint:** `/api/documents?page=0&size=10`
+
+Read-only, and the one place that answers "what is about to lapse" without
+walking every vehicle. Creating, changing and deleting a document stay on the
+vehicle that owns it (sections 2.17, 2.19, 2.20).
+
+* **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
+  plus the filters below.
+
+| Filter | Values |
+| :--- | :--- |
+| `expiryStatus` | `NO_EXPIRY`, `VALID`, `EXPIRING_SOON`, `EXPIRED` |
+| `documentType` | `REGISTRATION`, `TAX_TOKEN`, `INSURANCE`, `FITNESS_CERTIFICATE`, `ROUTE_PERMIT`, `OTHER` |
+| `vehicleId` | A vehicle id, to narrow to one vehicle |
+
+`expiryStatus` is a derived value, not a column, so the filter is translated into
+the date comparison that produces it and runs in the database: a page of expiring
+documents stays one query no matter how large the fleet grows.
+
+`search` looks through the vehicle's number, `documentNumber`, `fileName` and
+`notes`.
+
+`sortBy` accepts `id`, `documentType`, `documentNumber`, `issueDate`,
+`expiryDate`, `fileName`, `fileSize`, `vehicleNumber`, `uploadedAt`, `updatedAt`.
+With no `sortBy` the default is not `id`: documents come soonest-expiry first,
+with those that never expire last, which is the order a fleet manager wants.
+
+Examples:
+
+```
+GET /api/documents?expiryStatus=EXPIRED
+GET /api/documents?expiryStatus=EXPIRING_SOON&documentType=INSURANCE
+GET /api/documents?vehicleId=7
+GET /api/documents?search=DHA-METRO&sortBy=vehicleNumber&sortDir=asc
+```
+
+#### Success Response (`200 OK`)
+```json
+{
+  "content": [
+    {
+      "id": 9,
+      "vehicleId": 2,
+      "vehicleNumber": "CTG-METRO-GA-33-3333",
+      "documentType": "INSURANCE",
+      "documentNumber": "INS-2025-0042",
+      "issueDate": "2025-10-15",
+      "expiryDate": "2026-10-15",
+      "expiryStatus": "EXPIRED",
+      "daysUntilExpiry": -50,
+      "fileName": "insurance.pdf",
+      "contentType": "application/pdf",
+      "fileSize": 24576,
+      "notes": null,
+      "uploadedAt": "2026-12-04T09:00:00",
+      "updatedAt": "2026-12-04T09:00:00"
+    }
+  ],
+  "hasNext": false,
+  "totalElements": 1
+}
+```
 
 ---
 
@@ -806,6 +895,11 @@ Uploaded documents are stored in the database, so their size is capped in
 | `app.storage.allowed-content-types` | `application/pdf,image/jpeg,image/png` | Everything else is refused before a byte is stored |
 | `spring.servlet.multipart.max-file-size` | `10MB` | The servlet limit, kept above the application one on purpose |
 | `spring.servlet.multipart.max-request-size` | `12MB` | |
+| `app.documents.expiry-warning-days` | `30` (`DOCUMENT_EXPIRY_WARNING_DAYS`) | How far ahead a document counts as `EXPIRING_SOON` |
+
+Changing the warning window changes both the reported `expiryStatus` and what the
+`expiryStatus` filter returns, together, because the filter is derived from the
+same rule. Nothing has to be recalculated or migrated: no expiry state is stored.
 
 The servlet limit is the higher of the two so that an oversized file is rejected
 by the application check, which answers with the documented `400` envelope, rather
