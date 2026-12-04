@@ -6,6 +6,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
+
 @Repository
 public interface DriverRepository extends JpaRepository<Driver, Long>, JpaSpecificationExecutor<Driver> {
 
@@ -18,4 +20,14 @@ public interface DriverRepository extends JpaRepository<Driver, Long>, JpaSpecif
     boolean existsByLicenceNumberIgnoreCaseAndIdNot(String licenceNumber, Long id);
 
     long countByStatus(DriverStatus status);
+
+    // The licence expiry counts, with the same boundaries DocumentExpiryStatus
+    // derives from: before today is expired, and the window's last day still counts.
+    long countByLicenceExpiryDateIsNull();
+
+    long countByLicenceExpiryDateBefore(LocalDate date);
+
+    long countByLicenceExpiryDateBetween(LocalDate from, LocalDate to);
+
+    long countByLicenceExpiryDateAfter(LocalDate date);
 }

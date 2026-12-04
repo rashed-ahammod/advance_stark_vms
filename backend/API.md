@@ -22,7 +22,7 @@
 | `driverId` | `Long` | Read-only | The assigned driver, or `null`. Changed only through section 2.11 / 2.12 | `7` |
 | `driverName` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"Rahim Uddin"` |
 | `driverPhone` | `String` | No | Mirrors the assigned driver; free text while none is assigned | `"+8801711000000"` |
-| `status` | `Enum` (`VehicleStatus`) | No | Defaults to `"AVAILABLE"` on create, kept on update when omitted. Changes obey the transition rules in section 2.14 (`AVAILABLE`, `IN_USE`, `MAINTENANCE`, `INACTIVE`) | `"AVAILABLE"` |
+| `status` | `Enum` (`VehicleStatus`) | No | Defaults to `"AVAILABLE"` on create, kept on update when omitted. Changes obey the transition rules in section 2.15 (`AVAILABLE`, `IN_USE`, `MAINTENANCE`, `INACTIVE`) | `"AVAILABLE"` |
 | `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-11-12T09:00:00"` |
 | `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-11-12T09:00:00"` |
 
@@ -37,14 +37,22 @@
 | `phone` | `String` | **Yes** | Unique (case-insensitive), non-blank | `"+8801711000000"` |
 | `licenceNumber` | `String` | **Yes** | Unique (case-insensitive), non-blank | `"DK-2019-0098765"` |
 | `licenceExpiryDate` | `LocalDate` | No | Nullable | `"2030-12-31"` |
+| `licenceExpiryStatus` | `Enum` (`DocumentExpiryStatus`) | Read-only | Derived from `licenceExpiryDate`, never stored (`NO_EXPIRY`, `VALID`, `EXPIRING_SOON`, `EXPIRED`) | `"VALID"` |
+| `daysUntilLicenceExpiry` | `Long` | Read-only | Days from today to `licenceExpiryDate`; negative once lapsed, `null` with no date | `1000` |
 | `nationalId` | `String` | No | Nullable | `"1990123456789"` |
 | `dateOfBirth` | `LocalDate` | No | Nullable | `"1990-05-17"` |
 | `email` | `String` | No | Nullable, must be a valid address | `"rahim.uddin@example.com"` |
 | `address` | `String` | No | Nullable | `"House 12, Road 5, Dhanmondi, Dhaka"` |
 | `joiningDate` | `LocalDate` | No | Nullable | `"2021-03-01"` |
-| `status` | `Enum` (`DriverStatus`) | No | Defaults to `"ACTIVE"` on create, kept on update when omitted. Only an `ACTIVE` driver may be assigned to a vehicle (`ACTIVE`, `INACTIVE`, `ON_LEAVE`, `SUSPENDED`) | `"ACTIVE"` |
+| `status` | `Enum` (`DriverStatus`) | No | Defaults to `"ACTIVE"` on create, kept on update when omitted. Only an `ACTIVE` driver with an unexpired licence may be assigned to a vehicle (`ACTIVE`, `INACTIVE`, `ON_LEAVE`, `SUSPENDED`) | `"ACTIVE"` |
 | `createdAt` | `LocalDateTime` | Read-only | Auto-set on creation | `"2026-12-04T09:00:00"` |
 | `updatedAt` | `LocalDateTime` | Read-only | Auto-updated on save | `"2026-12-04T09:00:00"` |
+
+A driver licence is a dated paper like any other, so it reports the same
+`DocumentExpiryStatus` a vehicle document does (section 1.3) and honours the same
+warning window, `app.documents.expiry-warning-days` (section 4). One window keeps
+the whole application's idea of "expiring soon" in step: a licence and an
+insurance paper cannot be judged by different calendars.
 
 ### 1.3 Vehicle Document
 
@@ -152,6 +160,12 @@ message lists what was allowed.
 | `status` | `AVAILABLE`, `IN_USE`, `MAINTENANCE`, `INACTIVE` |
 | `vehicleType` | `CAR`, `SUV`, `VAN`, `MICROBUS`, `BUS`, `TRUCK`, `PICKUP`, `MOTORCYCLE` |
 | `fuelType` | `PETROL`, `DIESEL`, `OCTANE`, `CNG`, `LPG`, `HYBRID`, `ELECTRIC` |
+| `driverId` | A driver id; returns the one vehicle that driver holds, if any |
+| `assigned` | `true` for vehicles that have a driver, `false` for those that do not |
+
+`assigned` is the list behind the dashboard's `vehicles.withDriver` and
+`vehicles.withoutDriver` counts (section 2.29). Omitting it does not narrow
+anything, which is not the same as `assigned=false`.
 
 `search` looks through `vehicleNumber`, `brand`, `model`, `color`, `driverName`
 and `driverPhone`. Vehicle number is listed first because it is the field this
@@ -168,6 +182,8 @@ GET /api/vehicles?search=toyota
 GET /api/vehicles?vehicleType=CAR&status=AVAILABLE
 GET /api/vehicles?fuelType=DIESEL&search=METRO
 GET /api/vehicles?sortBy=vehicleNumber&sortDir=asc&page=0&size=20
+GET /api/vehicles?assigned=false
+GET /api/vehicles?driverId=7
 ```
 
 #### Success Response (`200 OK`)
@@ -350,7 +366,23 @@ Empty response body.
 * **Method:** `GET`
 * **Endpoint:** `/api/drivers?page=0&size=10`
 * **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
-  plus `status` (`ACTIVE`, `INACTIVE`, `ON_LEAVE`, `SUSPENDED`).
+  plus the filters below.
+
+| Filter | Values |
+| :--- | :--- |
+| `status` | `ACTIVE`, `INACTIVE`, `ON_LEAVE`, `SUSPENDED` |
+| `licenceExpiryStatus` | `NO_EXPIRY`, `VALID`, `EXPIRING_SOON`, `EXPIRED` |
+| `assigned` | `true` for drivers who hold a vehicle, `false` for those who do not |
+
+`licenceExpiryStatus` is derived from the licence date rather than stored, so it
+is translated into the date comparison that produces it and the narrowing still
+happens in the database. The boundaries are the ones in section 1.3, so a
+filtered list always agrees with the status each driver in it reports.
+
+`assigned` is the list behind the dashboard's `drivers.assigned` and
+`drivers.unassigned` counts (section 2.29): `assigned=false` is how a client
+finds the drivers who are free to take a vehicle. Omitting the parameter does not
+narrow anything, which is not the same as `assigned=false`.
 
 `search` looks through `fullName`, `phone`, `licenceNumber`, `nationalId` and
 `email`.
@@ -364,6 +396,9 @@ Examples:
 ```
 GET /api/drivers?search=rahim
 GET /api/drivers?status=ACTIVE&sortBy=fullName&sortDir=asc
+GET /api/drivers?licenceExpiryStatus=EXPIRED
+GET /api/drivers?assigned=false&status=ACTIVE
+GET /api/drivers?sortBy=licenceExpiryDate&sortDir=asc
 ```
 
 Drivers are returned newest first (`id DESC`) by default, in the same
@@ -379,6 +414,8 @@ Drivers are returned newest first (`id DESC`) by default, in the same
       "phone": "+8801711000000",
       "licenceNumber": "DK-2019-0098765",
       "licenceExpiryDate": "2030-12-31",
+      "licenceExpiryStatus": "VALID",
+      "daysUntilLicenceExpiry": 1000,
       "nationalId": "1990123456789",
       "dateOfBirth": "1990-05-17",
       "email": "rahim.uddin@example.com",
@@ -431,7 +468,9 @@ returns `409 Conflict`. Omitting `status` defaults it to `ACTIVE`.
 ```
 
 #### Success Response (`201 Created`)
-The created driver, with `id`, `createdAt` and `updatedAt` filled in.
+The created driver, with `id`, `createdAt` and `updatedAt` filled in, and with
+`licenceExpiryStatus` and `daysUntilLicenceExpiry` derived from
+`licenceExpiryDate`.
 
 ---
 
@@ -467,6 +506,18 @@ assigns a driver to a vehicle that has none and replaces the one already there.
 On success the vehicle's `driverName` and `driverPhone` are overwritten from the
 driver record, so the flat fields and `driverId` can never disagree.
 
+A driver whose licence has lapsed is refused here rather than merely flagged on a
+screen: putting an unlicensed driver on the road is the one thing a fleet manager
+must not be able to do by accident. A licence that is only `EXPIRING_SOON` is
+still valid and is allowed through, and so is a driver with no recorded licence
+date, since an absent date is unknown rather than lapsed.
+
+The check is made when the assignment is created. A licence that lapses while the
+driver is already holding a vehicle does not release the assignment on its own -
+nothing runs in the background to do that - but the driver then appears under
+`GET /api/drivers?licenceExpiryStatus=EXPIRED` and in the dashboard's
+`drivers.licences.expired` count, which is how it comes to someone's attention.
+
 Rules:
 
 | Situation | Result |
@@ -474,6 +525,7 @@ Rules:
 | Vehicle does not exist | `404` — `"Vehicle not found with id: {id}"` |
 | Driver does not exist | `404` — `"Driver not found with id: {id}"` |
 | Driver is not `ACTIVE` | `400` — `"Driver 'X' is SUSPENDED and cannot be assigned to a vehicle"` |
+| Driver's licence has expired | `400` — `"Driver 'X' has a licence that expired on 2026-03-01 and cannot be assigned to a vehicle"` |
 | Driver already drives another vehicle | `409` — see section 3.5 |
 | Driver already drives **this** vehicle | `200` — treated as a no-op |
 
@@ -514,7 +566,52 @@ The vehicle, with every driver field `null`.
 
 ---
 
-### 2.13 Get a Vehicle's Status
+### 2.13 A Driver's Vehicle
+* **Method:** `GET`
+* **Endpoint:** `/api/drivers/{driverId}/vehicle`
+
+The assignment read from the driver's side. A driver holds at most one vehicle, so
+this answers with that one vehicle rather than a list. Without it a client wanting
+to show "currently driving" on a driver's page would have to fetch vehicles and
+search them for the driver.
+
+| Situation | Result |
+| :--- | :--- |
+| The driver holds a vehicle | `200` with the vehicle, exactly as section 2.2 returns it |
+| The driver holds none | `204 No Content`, with no body |
+| Driver does not exist | `404` — `"Driver not found with id: {id}"` |
+
+`204` rather than `404` when nothing is assigned: the driver was found and the
+answer is "none", which is an ordinary state rather than an error. A client can
+tell the two apart from the status code alone, without reading an error body.
+
+To go the other way - the drivers who are free to take a vehicle - use
+`GET /api/drivers?assigned=false` (section 2.6).
+
+#### Success Response (`200 OK`)
+```json
+{
+  "id": 1,
+  "vehicleNumber": "DHA-METRO-GA-12-3456",
+  "vehicleType": "CAR",
+  "brand": "Toyota",
+  "model": "Corolla",
+  "manufacturingYear": 2023,
+  "color": "Silver",
+  "fuelType": "HYBRID",
+  "seatingCapacity": 5,
+  "driverId": 7,
+  "driverName": "Rahim Uddin",
+  "driverPhone": "+8801711000000",
+  "status": "IN_USE",
+  "createdAt": "2026-12-04T09:00:00",
+  "updatedAt": "2026-12-04T09:10:00"
+}
+```
+
+---
+
+### 2.14 Get a Vehicle's Status
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/status`
 
@@ -534,7 +631,7 @@ client can render a status control without hard-coding the rules.
 
 ---
 
-### 2.14 Change a Vehicle's Status
+### 2.15 Change a Vehicle's Status
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/status/{status}`
 
@@ -568,7 +665,7 @@ The updated vehicle, in the usual vehicle shape.
 
 ---
 
-### 2.15 List a Vehicle's Documents
+### 2.16 List a Vehicle's Documents
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents?page=0&size=10`
 
@@ -604,7 +701,7 @@ papers needing attention lead the list. `404` if the vehicle does not exist.
 
 ---
 
-### 2.16 Get a Single Document
+### 2.17 Get a Single Document
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
 
@@ -614,7 +711,7 @@ than someone else's record.
 
 ---
 
-### 2.17 Upload a Document
+### 2.18 Upload a Document
 * **Method:** `POST`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents`
 * **Headers:** `Content-Type: multipart/form-data`
@@ -651,7 +748,7 @@ The stored document's description.
 
 ---
 
-### 2.18 Download a Document's File
+### 2.19 Download a Document's File
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}/file`
 
@@ -666,7 +763,7 @@ can read the file name on a cross-origin download.
 
 ---
 
-### 2.19 Update a Document's Description
+### 2.20 Update a Document's Description
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
 * **Headers:** `Content-Type: application/json`
@@ -689,7 +786,7 @@ The updated description, with `fileName`, `contentType` and `fileSize` unchanged
 
 ---
 
-### 2.20 Delete a Document
+### 2.21 Delete a Document
 * **Method:** `DELETE`
 * **Endpoint:** `/api/vehicles/{vehicleId}/documents/{documentId}`
 
@@ -704,13 +801,13 @@ Empty response body.
 
 ---
 
-### 2.21 List Documents Across the Fleet
+### 2.22 List Documents Across the Fleet
 * **Method:** `GET`
 * **Endpoint:** `/api/documents?page=0&size=10`
 
 Read-only, and the one place that answers "what is about to lapse" without
 walking every vehicle. Creating, changing and deleting a document stay on the
-vehicle that owns it (sections 2.17, 2.19, 2.20).
+vehicle that owns it (sections 2.18, 2.20, 2.21).
 
 * **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
   plus the filters below.
@@ -771,7 +868,7 @@ GET /api/documents?search=DHA-METRO&sortBy=vehicleNumber&sortDir=asc
 
 ---
 
-### 2.22 A Vehicle's Maintenance History
+### 2.23 A Vehicle's Maintenance History
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance?page=0&size=10`
 * **Query Parameters:** `page`, `size`, `sortBy`, `sortDir`
@@ -806,7 +903,7 @@ if the vehicle does not exist.
 
 ---
 
-### 2.23 Get a Single Maintenance Record
+### 2.24 Get a Single Maintenance Record
 * **Method:** `GET`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
@@ -815,7 +912,7 @@ is a `404`.
 
 ---
 
-### 2.24 Record Maintenance
+### 2.25 Record Maintenance
 * **Method:** `POST`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance`
 * **Headers:** `Content-Type: application/json`
@@ -849,7 +946,7 @@ The stored record.
 
 ---
 
-### 2.25 Update a Maintenance Record
+### 2.26 Update a Maintenance Record
 * **Method:** `PUT`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
@@ -858,7 +955,7 @@ changes.
 
 ---
 
-### 2.26 Delete a Maintenance Record
+### 2.27 Delete a Maintenance Record
 * **Method:** `DELETE`
 * **Endpoint:** `/api/vehicles/{vehicleId}/maintenance/{recordId}`
 
@@ -870,13 +967,13 @@ Empty response body.
 
 ---
 
-### 2.27 List Maintenance Across the Fleet
+### 2.28 List Maintenance Across the Fleet
 * **Method:** `GET`
 * **Endpoint:** `/api/maintenance?page=0&size=10`
 
 Read-only, for the questions that span the fleet: what one workshop has handled
 this quarter, every brake job this year, what a vehicle has cost. Recording and
-editing stay on the vehicle (sections 2.24 to 2.26).
+editing stay on the vehicle (sections 2.25 to 2.27).
 
 * **Query Parameters:** the shared `page`, `size`, `search`, `sortBy`, `sortDir`,
   plus the filters below.
@@ -909,7 +1006,7 @@ GET /api/maintenance?vehicleId=7
 
 ---
 
-### 2.28 Dashboard Summary
+### 2.29 Dashboard Summary
 * **Method:** `GET`
 * **Endpoint:** `/api/dashboard/summary`
 
@@ -942,7 +1039,14 @@ the document, maintenance and expiry figures all describe the same day.
     "suspended": 1,
     "inactive": 0,
     "assigned": 2,
-    "unassigned": 2
+    "unassigned": 2,
+    "licences": {
+      "expired": 1,
+      "expiringSoon": 1,
+      "valid": 1,
+      "noExpiry": 1,
+      "warningDays": 30
+    }
   },
   "documents": {
     "total": 4,
@@ -982,9 +1086,24 @@ the document, maintenance and expiry figures all describe the same day.
 | `total` | Every driver |
 | `active`, `onLeave`, `suspended`, `inactive` | One per `DriverStatus`; these add up to `total` |
 | `assigned`, `unassigned` | Whether a vehicle points at the driver; these add up to `total` |
+| `licences` | The drivers counted by licence expiry, described below |
 
 `assigned` is counted from the vehicles, not from a flag on the driver, so it
-cannot disagree with `vehicles.withDriver`.
+cannot disagree with `vehicles.withDriver`. Both figures are one request away from
+the drivers behind them: `GET /api/drivers?assigned=false` lists the drivers free
+to take a vehicle (section 2.6).
+
+**`drivers.licences`**
+
+| Field | Meaning |
+| :--- | :--- |
+| `expired`, `expiringSoon`, `valid`, `noExpiry` | One per `DocumentExpiryStatus`; these add up to `drivers.total` |
+| `warningDays` | The window `expiringSoon` uses, the same one documents use |
+
+Counted with the same boundaries a single driver's licence is judged against, so
+each figure matches `GET /api/drivers?licenceExpiryStatus=...` exactly.
+`expired` is the one to act on first: those drivers cannot be assigned to a
+vehicle at all (section 2.11).
 
 **`documents`**
 

@@ -3,9 +3,12 @@ package com.example.stark_group_vms.enums;
 import java.time.LocalDate;
 
 /**
- * Where a document stands against its expiry date. Never stored: a document that
- * was valid yesterday is expiring today without anything having written to it, so
- * the state is derived on every read from the date and the warning window.
+ * Where a dated paper stands against its expiry date. Never stored: one that was
+ * valid yesterday is expiring today without anything having written to it, so the
+ * state is derived on every read from the date and the warning window.
+ *
+ * <p>Vehicle documents and driver licences both lapse the same way, so both are
+ * judged here rather than each growing its own nearly identical rule.
  */
 public enum DocumentExpiryStatus {
 
@@ -29,13 +32,22 @@ public enum DocumentExpiryStatus {
         if (expiryDate == null) {
             return NO_EXPIRY;
         }
-        if (expiryDate.isBefore(today)) {
+        if (isExpired(expiryDate, today)) {
             return EXPIRED;
         }
         if (expiryDate.isAfter(today.plusDays(warningDays))) {
             return VALID;
         }
         return EXPIRING_SOON;
+    }
+
+    /**
+     * Whether the paper has lapsed, with no warning window involved. The rule that
+     * the expiry date is the last valid day lives here alone, so a caller needing
+     * only a yes or no - assigning a driver, say - does not restate it.
+     */
+    public static boolean isExpired(LocalDate expiryDate, LocalDate today) {
+        return expiryDate != null && expiryDate.isBefore(today);
     }
 
     /** True for the two states a fleet manager has to act on. */

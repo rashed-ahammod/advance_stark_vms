@@ -42,7 +42,25 @@ public record DashboardSummaryResponse(
             long suspended,
             long inactive,
             long assigned,
-            long unassigned
+            long unassigned,
+            LicenceSummary licences
+    ) {
+    }
+
+    /**
+     * Driver licences counted by expiry, the same four states a vehicle document
+     * reports. Nested rather than flattened so the driver figures stay readable, and
+     * because a licence is a different thing from the driver holding it.
+     *
+     * <p>The four counts partition the drivers, so they add up to
+     * {@code drivers.total}.
+     */
+    public record LicenceSummary(
+            long expired,
+            long expiringSoon,
+            long valid,
+            long noExpiry,
+            int warningDays
     ) {
     }
 

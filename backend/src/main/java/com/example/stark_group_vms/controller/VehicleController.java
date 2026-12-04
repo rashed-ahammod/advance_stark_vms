@@ -40,9 +40,12 @@ public class VehicleController {
             @RequestParam(required = false) VehicleStatus status,
             @RequestParam(required = false) VehicleType vehicleType,
             @RequestParam(required = false) FuelType fuelType,
+            @RequestParam(required = false) Long driverId,
+            @RequestParam(required = false) Boolean assigned,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDir) {
-        VehicleFilter filter = new VehicleFilter(search, status, vehicleType, fuelType);
+        VehicleFilter filter = new VehicleFilter(
+                search, status, vehicleType, fuelType, driverId, assigned);
         return ResponseEntity.ok(PagedResponse.from(
                 vehicleService.getVehicles(page, size, sortBy, sortDir, filter)));
     }

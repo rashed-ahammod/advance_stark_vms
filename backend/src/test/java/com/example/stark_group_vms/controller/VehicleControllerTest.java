@@ -115,6 +115,38 @@ class VehicleControllerTest {
     }
 
     @Test
+    void getVehicles_passesTheDriverFiltersToTheService() throws Exception {
+        Page<VehicleResponse> page = new PageImpl<>(List.of(sampleVehicleResponse()),
+                PageRequest.of(0, 10), 1);
+        ArgumentCaptor<VehicleFilter> filter = ArgumentCaptor.forClass(VehicleFilter.class);
+        when(vehicleService.getVehicles(eq(0), eq(10), isNull(), isNull(), filter.capture()))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/vehicles")
+                        .param("driverId", "5")
+                        .param("assigned", "true"))
+                .andExpect(status().isOk());
+
+        VehicleFilter captured = filter.getValue();
+        org.junit.jupiter.api.Assertions.assertEquals(5L, captured.driverId());
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.TRUE, captured.assigned());
+    }
+
+    /** Absent must stay null: false would narrow to vehicles with no driver. */
+    @Test
+    void getVehicles_withoutTheAssignedParameter_leavesItNull() throws Exception {
+        Page<VehicleResponse> page = new PageImpl<>(List.of(), PageRequest.of(0, 10), 0);
+        ArgumentCaptor<VehicleFilter> filter = ArgumentCaptor.forClass(VehicleFilter.class);
+        when(vehicleService.getVehicles(eq(0), eq(10), isNull(), isNull(), filter.capture()))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/vehicles")).andExpect(status().isOk());
+
+        org.junit.jupiter.api.Assertions.assertNull(filter.getValue().assigned());
+        org.junit.jupiter.api.Assertions.assertNull(filter.getValue().driverId());
+    }
+
+    @Test
     void getVehicles_withoutParameters_passesAnEmptyFilter() throws Exception {
         Page<VehicleResponse> page = new PageImpl<>(List.of(), PageRequest.of(0, 10), 0);
         ArgumentCaptor<VehicleFilter> filter = ArgumentCaptor.forClass(VehicleFilter.class);

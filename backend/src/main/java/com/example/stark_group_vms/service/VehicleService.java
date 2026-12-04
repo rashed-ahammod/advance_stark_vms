@@ -5,6 +5,7 @@ import com.example.stark_group_vms.dto.VehicleResponse;
 import com.example.stark_group_vms.dto.VehicleStatusResponse;
 import com.example.stark_group_vms.entity.Driver;
 import com.example.stark_group_vms.entity.Vehicle;
+import com.example.stark_group_vms.enums.DocumentExpiryStatus;
 import com.example.stark_group_vms.enums.DriverStatus;
 import com.example.stark_group_vms.enums.VehicleStatus;
 import com.example.stark_group_vms.exception.DuplicateResourceException;
@@ -20,6 +21,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -174,6 +176,15 @@ public class VehicleService {
         if (driver.getStatus() != DriverStatus.ACTIVE) {
             throw new IllegalArgumentException("Driver '" + driver.getFullName() + "' is "
                     + driver.getStatus() + " and cannot be assigned to a vehicle");
+        }
+
+        // A lapsed licence is the one thing a fleet manager must not be able to do
+        // by accident, so it is refused here rather than only reported on a screen.
+        // A licence expiring soon is still valid and is allowed through.
+        if (DocumentExpiryStatus.isExpired(driver.getLicenceExpiryDate(), LocalDate.now())) {
+            throw new IllegalArgumentException("Driver '" + driver.getFullName()
+                    + "' has a licence that expired on " + driver.getLicenceExpiryDate()
+                    + " and cannot be assigned to a vehicle");
         }
 
         // A driver drives one vehicle at a time. Re-assigning the same driver to the

@@ -2,8 +2,13 @@ package com.example.stark_group_vms.controller;
 
 import com.example.stark_group_vms.dto.DriverFilter;
 import com.example.stark_group_vms.dto.DriverResponse;
+import com.example.stark_group_vms.dto.VehicleResponse;
 import com.example.stark_group_vms.entity.Driver;
+import com.example.stark_group_vms.enums.DocumentExpiryStatus;
 import com.example.stark_group_vms.enums.DriverStatus;
+import com.example.stark_group_vms.enums.FuelType;
+import com.example.stark_group_vms.enums.VehicleStatus;
+import com.example.stark_group_vms.enums.VehicleType;
 import com.example.stark_group_vms.exception.DuplicateResourceException;
 import com.example.stark_group_vms.exception.GlobalExceptionHandler;
 import com.example.stark_group_vms.exception.ResourceInUseException;
@@ -22,9 +27,11 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -56,6 +63,8 @@ class DriverControllerTest {
                 "+8801711000000",
                 "DK-2019-0098765",
                 LocalDate.of(2030, 12, 31),
+                DocumentExpiryStatus.VALID,
+                1000L,
                 "1990123456789",
                 LocalDate.of(1990, 5, 17),
                 "rahim.uddin@example.com",
@@ -293,6 +302,8 @@ class DriverControllerTest {
                 "+8801711000000",
                 "DK-2019-0098765",
                 LocalDate.of(2030, 12, 31),
+                DocumentExpiryStatus.VALID,
+                1000L,
                 "1990123456789",
                 LocalDate.of(1990, 5, 17),
                 "rahim.uddin@example.com",
@@ -339,5 +350,92 @@ class DriverControllerTest {
                 .andExpect(jsonPath("$.status").value(409))
                 .andExpect(jsonPath("$.message").value(
                         "Driver 'Rahim Uddin' is assigned to vehicle 'DHA-METRO-GA-12-3456' and cannot be deleted"));
+    }
+
+    @Test
+    void getDrivers_passesTheLicenceAndAssignedFiltersToTheService() throws Exception {
+        Page<DriverResponse> page = new PageImpl<>(List.of(sampleDriverResponse()),
+                PageRequest.of(0, 10), 1);
+        ArgumentCaptor<DriverFilter> filter = ArgumentCaptor.forClass(DriverFilter.class);
+        when(driverService.getDrivers(eq(0), eq(10), isNull(), isNull(), filter.capture()))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/drivers")
+                        .param("licenceExpiryStatus", "EXPIRED")
+                        .param("assigned", "false"))
+                .andExpect(status().isOk());
+
+        DriverFilter captured = filter.getValue();
+        org.junit.jupiter.api.Assertions.assertEquals(
+                DocumentExpiryStatus.EXPIRED, captured.licenceExpiryStatus());
+        org.junit.jupiter.api.Assertions.assertEquals(Boolean.FALSE, captured.assigned());
+    }
+
+    /** Absent means "do not narrow", which must not be confused with false. */
+    @Test
+    void getDrivers_withoutTheAssignedParameter_leavesItNull() throws Exception {
+        Page<DriverResponse> page = new PageImpl<>(List.of(), PageRequest.of(0, 10), 0);
+        ArgumentCaptor<DriverFilter> filter = ArgumentCaptor.forClass(DriverFilter.class);
+        when(driverService.getDrivers(eq(0), eq(10), isNull(), isNull(), filter.capture()))
+                .thenReturn(page);
+
+        mockMvc.perform(get("/api/drivers")).andExpect(status().isOk());
+
+        org.junit.jupiter.api.Assertions.assertNull(filter.getValue().assigned());
+        org.junit.jupiter.api.Assertions.assertNull(filter.getValue().licenceExpiryStatus());
+    }
+
+    @Test
+    void getDrivers_unknownLicenceExpiryStatus_returns400WithTheAllowedValues() throws Exception {
+        mockMvc.perform(get("/api/drivers").param("licenceExpiryStatus", "LAPSED"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString(
+                        "Invalid value 'LAPSED' for licenceExpiryStatus")))
+                .andExpect(jsonPath("$.message", org.hamcrest.Matchers.containsString(
+                        "EXPIRING_SOON")));
+    }
+
+    @Test
+    void getDriverById_reportsTheLicenceExpiryStatusAndCountdown() throws Exception {
+        when(driverService.getDriverById(1L)).thenReturn(sampleDriverResponse());
+
+        mockMvc.perform(get("/api/drivers/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.licenceExpiryDate").value("2030-12-31"))
+                .andExpect(jsonPath("$.licenceExpiryStatus").value("VALID"))
+                .andExpect(jsonPath("$.daysUntilLicenceExpiry").value(1000));
+    }
+
+    @Test
+    void getAssignedVehicle_whenTheDriverHoldsOne_returnsIt() throws Exception {
+        when(driverService.getAssignedVehicle(1L)).thenReturn(Optional.of(new VehicleResponse(
+                7L, "DHA-METRO-GA-12-3456", VehicleType.CAR, "Toyota", "Corolla", 2023,
+                "Silver", FuelType.HYBRID, 5, 1L, "Rahim Uddin", "+8801711000000",
+                VehicleStatus.IN_USE, LocalDateTime.now(), LocalDateTime.now())));
+
+        mockMvc.perform(get("/api/drivers/1/vehicle"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(7))
+                .andExpect(jsonPath("$.vehicleNumber").value("DHA-METRO-GA-12-3456"))
+                .andExpect(jsonPath("$.driverId").value(1));
+    }
+
+    /** 204, so a client can tell "nothing assigned" from "no such driver". */
+    @Test
+    void getAssignedVehicle_whenTheDriverHoldsNone_returns204() throws Exception {
+        when(driverService.getAssignedVehicle(1L)).thenReturn(Optional.empty());
+
+        mockMvc.perform(get("/api/drivers/1/vehicle"))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void getAssignedVehicle_forAMissingDriver_returns404() throws Exception {
+        when(driverService.getAssignedVehicle(99L))
+                .thenThrow(new ResourceNotFoundException("Driver not found with id: 99"));
+
+        mockMvc.perform(get("/api/drivers/99/vehicle"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Driver not found with id: 99"));
     }
 }

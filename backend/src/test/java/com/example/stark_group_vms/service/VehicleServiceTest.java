@@ -7,11 +7,13 @@ import com.example.stark_group_vms.entity.Vehicle;
 import com.example.stark_group_vms.enums.DriverStatus;
 import com.example.stark_group_vms.enums.VehicleStatus;
 import com.example.stark_group_vms.enums.VehicleType;
+import com.example.stark_group_vms.dto.VehicleResponse;
 import com.example.stark_group_vms.repository.DriverRepository;
 import com.example.stark_group_vms.repository.VehicleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalDate;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -65,7 +67,58 @@ class VehicleServiceTest {
         return body;
     }
 
-    private static final VehicleFilter NO_FILTER = new VehicleFilter(null, null, null, null);
+    /** An assignable driver, whose licence date each test then sets for itself. */
+    private Driver activeDriver(LocalDate licenceExpiry) {
+        Driver driver = new Driver();
+        driver.setId(5L);
+        driver.setFullName("Rahim Uddin");
+        driver.setPhone("+8801711000000");
+        driver.setStatus(DriverStatus.ACTIVE);
+        driver.setLicenceExpiryDate(licenceExpiry);
+        when(driverRepository.findById(5L)).thenReturn(Optional.of(driver));
+        return driver;
+    }
+
+    @Test
+    void assignDriver_withALapsedLicence_isRefusedWithTheDate() {
+        storedVehicle(VehicleStatus.AVAILABLE);
+        activeDriver(LocalDate.now().minusDays(1));
+
+        IllegalArgumentException thrown = assertThrows(IllegalArgumentException.class,
+                () -> vehicleService.assignDriver(1L, 5L));
+        assertTrue(thrown.getMessage().contains("licence that expired on "
+                + LocalDate.now().minusDays(1)), thrown.getMessage());
+    }
+
+    /** Expiring soon is still valid, so it must not block the day's work. */
+    @Test
+    void assignDriver_withALicenceExpiringSoon_isAllowed() {
+        storedVehicle(VehicleStatus.AVAILABLE);
+        Driver driver = activeDriver(LocalDate.now().plusDays(3));
+
+        VehicleResponse assigned = vehicleService.assignDriver(1L, 5L);
+
+        assertEquals(driver.getId(), assigned.driverId());
+    }
+
+    /** A licence expiring today has not lapsed: the date is its last valid day. */
+    @Test
+    void assignDriver_withALicenceExpiringToday_isAllowed() {
+        storedVehicle(VehicleStatus.AVAILABLE);
+        activeDriver(LocalDate.now());
+
+        assertEquals(5L, vehicleService.assignDriver(1L, 5L).driverId());
+    }
+
+    @Test
+    void assignDriver_withNoRecordedLicenceExpiry_isAllowed() {
+        storedVehicle(VehicleStatus.AVAILABLE);
+        activeDriver(null);
+
+        assertEquals(5L, vehicleService.assignDriver(1L, 5L).driverId());
+    }
+
+    private static final VehicleFilter NO_FILTER = new VehicleFilter(null, null, null, null, null, null);
 
     @Test
     void getVehicles_unknownSortField_isRejectedWithTheAllowedNames() {

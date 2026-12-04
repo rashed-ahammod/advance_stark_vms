@@ -3,7 +3,9 @@ package com.example.stark_group_vms.controller;
 import com.example.stark_group_vms.dto.DriverFilter;
 import com.example.stark_group_vms.dto.DriverResponse;
 import com.example.stark_group_vms.dto.PagedResponse;
+import com.example.stark_group_vms.dto.VehicleResponse;
 import com.example.stark_group_vms.entity.Driver;
+import com.example.stark_group_vms.enums.DocumentExpiryStatus;
 import com.example.stark_group_vms.enums.DriverStatus;
 import com.example.stark_group_vms.service.DriverService;
 import jakarta.validation.Valid;
@@ -35,9 +37,11 @@ public class DriverController {
             @RequestParam(defaultValue = "10") int size,
             @RequestParam(required = false) String search,
             @RequestParam(required = false) DriverStatus status,
+            @RequestParam(required = false) DocumentExpiryStatus licenceExpiryStatus,
+            @RequestParam(required = false) Boolean assigned,
             @RequestParam(required = false) String sortBy,
             @RequestParam(required = false) String sortDir) {
-        DriverFilter filter = new DriverFilter(search, status);
+        DriverFilter filter = new DriverFilter(search, status, licenceExpiryStatus, assigned);
         return ResponseEntity.ok(PagedResponse.from(
                 driverService.getDrivers(page, size, sortBy, sortDir, filter)));
     }
@@ -45,6 +49,18 @@ public class DriverController {
     @GetMapping("/{id}")
     public ResponseEntity<DriverResponse> getDriverById(@PathVariable Long id) {
         return ResponseEntity.ok(driverService.getDriverById(id));
+    }
+
+    /**
+     * 204 rather than 404 when the driver holds no vehicle: the driver was found and
+     * the answer is "none", which a client can tell apart from a driver that does
+     * not exist without parsing an error body.
+     */
+    @GetMapping("/{id}/vehicle")
+    public ResponseEntity<VehicleResponse> getAssignedVehicle(@PathVariable Long id) {
+        return driverService.getAssignedVehicle(id)
+                .map(ResponseEntity::ok)
+                .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @PostMapping

@@ -43,6 +43,22 @@ public final class VehicleSpecifications {
             addEquals(predicates, builder, root.get("status"), filter.status());
             addEquals(predicates, builder, root.get("vehicleType"), filter.vehicleType());
             addEquals(predicates, builder, root.get("fuelType"), filter.fuelType());
+            // Built inside the branch on purpose: dereferencing driver.id would add an
+            // implicit inner join to the query even when the filter is absent, which
+            // would quietly drop every vehicle without a driver from an unfiltered list.
+            if (filter.driverId() != null) {
+                predicates.add(builder.equal(root.get("driver").get("id"), filter.driverId()));
+            }
+
+            // Whether a driver is assigned at all, which is the question the
+            // dashboard's withDriver and withoutDriver counts answer. Comparing the
+            // association itself reads the foreign key and needs no join.
+            if (filter.assigned() != null) {
+                Expression<?> driver = root.get("driver");
+                predicates.add(filter.assigned()
+                        ? builder.isNotNull(driver)
+                        : builder.isNull(driver));
+            }
 
             // An empty conjunction matches everything, which is what an empty filter means.
             return builder.and(predicates.toArray(new Predicate[0]));

@@ -86,6 +86,28 @@ class DashboardServiceTest {
         assertEquals(6L, drivers.active());
     }
 
+    @Test
+    void licenceCountsUseTheSameWindowDocumentsDo() {
+        LocalDate today = LocalDate.now();
+        when(driverRepository.count()).thenReturn(8L);
+        when(driverRepository.countByLicenceExpiryDateBefore(today)).thenReturn(2L);
+        when(driverRepository.countByLicenceExpiryDateBetween(today, today.plusDays(30)))
+                .thenReturn(1L);
+        when(driverRepository.countByLicenceExpiryDateAfter(today.plusDays(30))).thenReturn(4L);
+        when(driverRepository.countByLicenceExpiryDateIsNull()).thenReturn(1L);
+
+        DashboardSummaryResponse.LicenceSummary licences =
+                dashboardService.getSummary().drivers().licences();
+
+        assertEquals(2L, licences.expired());
+        assertEquals(1L, licences.expiringSoon());
+        assertEquals(4L, licences.valid());
+        assertEquals(1L, licences.noExpiry());
+        assertEquals(30, licences.warningDays());
+        assertEquals(8L, licences.expired() + licences.expiringSoon()
+                + licences.valid() + licences.noExpiry());
+    }
+
     /** The counts must use the same boundaries DocumentExpiryStatus derives from. */
     @Test
     void documentCountsUseTheWarningWindowInclusively() {

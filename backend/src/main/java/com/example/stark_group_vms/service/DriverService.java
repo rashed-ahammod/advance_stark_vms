@@ -1,7 +1,9 @@
 package com.example.stark_group_vms.service;
 
+import com.example.stark_group_vms.config.DocumentProperties;
 import com.example.stark_group_vms.dto.DriverFilter;
 import com.example.stark_group_vms.dto.DriverResponse;
+import com.example.stark_group_vms.dto.VehicleResponse;
 import com.example.stark_group_vms.entity.Driver;
 import com.example.stark_group_vms.enums.DriverStatus;
 import com.example.stark_group_vms.exception.DuplicateResourceException;
@@ -17,6 +19,8 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -25,11 +29,23 @@ public class DriverService {
 
     private final DriverRepository driverRepository;
     private final VehicleRepository vehicleRepository;
+    private final DocumentProperties documentProperties;
 
     public DriverService(DriverRepository driverRepository,
-                         VehicleRepository vehicleRepository) {
+                         VehicleRepository vehicleRepository,
+                         DocumentProperties documentProperties) {
         this.driverRepository = driverRepository;
         this.vehicleRepository = vehicleRepository;
+        this.documentProperties = documentProperties;
+    }
+
+    /**
+     * A licence lapses exactly as a vehicle document does, so it reuses that warning
+     * window instead of introducing a second notion of "expiring soon" that could be
+     * configured to disagree with the first.
+     */
+    private int warningDays() {
+        return documentProperties.getExpiryWarningDays();
     }
 
     private static final int MAX_PAGE_SIZE = 100;
@@ -43,8 +59,11 @@ public class DriverService {
     public Page<DriverResponse> getDrivers(int page, int size, String sortBy, String sortDir,
                                            DriverFilter filter) {
         Pageable pageable = resolvePageable(page, size, sortBy, sortDir);
-        return driverRepository.findAll(DriverSpecifications.matching(filter), pageable)
-                .map(DriverResponse::from);
+        // Read once, so every driver on the page is judged against the same date.
+        LocalDate today = LocalDate.now();
+        return driverRepository
+                .findAll(DriverSpecifications.matching(filter, today, warningDays()), pageable)
+                .map(driver -> DriverResponse.from(driver, today, warningDays()));
     }
 
     private Pageable resolvePageable(int page, int size, String sortBy, String sortDir) {
@@ -85,7 +104,18 @@ public class DriverService {
     @Transactional(readOnly = true)
     public DriverResponse getDriverById(Long id) {
         Driver driver = findEntityById(id);
-        return DriverResponse.from(driver);
+        return toResponse(driver);
+    }
+
+    /**
+     * The vehicle this driver holds, if any. Empty is a normal answer, not an error:
+     * most drivers are between vehicles at any moment, and the caller needs to tell
+     * that apart from asking about a driver who does not exist.
+     */
+    @Transactional(readOnly = true)
+    public Optional<VehicleResponse> getAssignedVehicle(Long driverId) {
+        findEntityById(driverId);
+        return vehicleRepository.findByDriverId(driverId).map(VehicleResponse::from);
     }
 
     @Transactional
@@ -107,7 +137,7 @@ public class DriverService {
             driver.setStatus(DriverStatus.ACTIVE);
         }
         Driver saved = driverRepository.save(driver);
-        return DriverResponse.from(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -138,7 +168,7 @@ public class DriverService {
         }
 
         Driver saved = driverRepository.save(existing);
-        return DriverResponse.from(saved);
+        return toResponse(saved);
     }
 
     @Transactional
@@ -154,6 +184,10 @@ public class DriverService {
                     + "' is assigned to vehicle '" + heldBy + "' and cannot be deleted");
         }
         driverRepository.delete(existing);
+    }
+
+    private DriverResponse toResponse(Driver driver) {
+        return DriverResponse.from(driver, LocalDate.now(), warningDays());
     }
 
     private Driver findEntityById(Long id) {

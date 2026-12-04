@@ -4,6 +4,7 @@ import com.example.stark_group_vms.config.DocumentProperties;
 import com.example.stark_group_vms.dto.DashboardSummaryResponse;
 import com.example.stark_group_vms.dto.DashboardSummaryResponse.DocumentSummary;
 import com.example.stark_group_vms.dto.DashboardSummaryResponse.DriverSummary;
+import com.example.stark_group_vms.dto.DashboardSummaryResponse.LicenceSummary;
 import com.example.stark_group_vms.dto.DashboardSummaryResponse.MaintenanceSummary;
 import com.example.stark_group_vms.dto.DashboardSummaryResponse.VehicleSummary;
 import com.example.stark_group_vms.entity.MaintenanceRecord;
@@ -54,7 +55,7 @@ public class DashboardService {
         return new DashboardSummaryResponse(
                 today,
                 vehicleSummary(),
-                driverSummary(),
+                driverSummary(today),
                 documentSummary(today),
                 maintenanceSummary(today));
     }
@@ -73,7 +74,7 @@ public class DashboardService {
                 vehicleRepository.countByDriverIsNull());
     }
 
-    private DriverSummary driverSummary() {
+    private DriverSummary driverSummary(LocalDate today) {
         // A driver is assigned when a vehicle points at them, so the count comes
         // from the vehicles rather than from a flag on the driver that could age.
         long assigned = vehicleRepository.countByDriverIsNotNull();
@@ -85,7 +86,24 @@ public class DashboardService {
                 driverRepository.countByStatus(DriverStatus.SUSPENDED),
                 driverRepository.countByStatus(DriverStatus.INACTIVE),
                 assigned,
-                total - assigned);
+                total - assigned,
+                licenceSummary(today));
+    }
+
+    /**
+     * Licences are counted with the same window and the same boundaries a single
+     * driver's licence is judged against, so these figures and
+     * {@code GET /api/drivers?licenceExpiryStatus=...} cannot disagree.
+     */
+    private LicenceSummary licenceSummary(LocalDate today) {
+        int warningDays = documentProperties.getExpiryWarningDays();
+        LocalDate warnUntil = today.plusDays(warningDays);
+        return new LicenceSummary(
+                driverRepository.countByLicenceExpiryDateBefore(today),
+                driverRepository.countByLicenceExpiryDateBetween(today, warnUntil),
+                driverRepository.countByLicenceExpiryDateAfter(warnUntil),
+                driverRepository.countByLicenceExpiryDateIsNull(),
+                warningDays);
     }
 
     private DocumentSummary documentSummary(LocalDate today) {
