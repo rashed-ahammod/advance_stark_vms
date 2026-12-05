@@ -59,7 +59,10 @@ class AppPage extends StatelessWidget {
       children: [
         header,
         SizedBox(height: layout.isCompact ? Gap.lg : Gap.xl),
-        child,
+        // A page that does not scroll as a whole holds something that scrolls
+        // itself - a list, usually - and that needs the height left over
+        // under the header rather than its own idea of how tall it is.
+        if (scrollable) child else Expanded(child: child),
         // Room under the last card: a list that ends flush against the bottom
         // of the window looks cut off, and on a phone the bottom bar would
         // cover it.

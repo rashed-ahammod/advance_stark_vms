@@ -10,6 +10,7 @@ import '../config/design.dart';
 import '../providers/auth_providers.dart';
 import '../providers/theme_providers.dart';
 import '../widgets/app_shell.dart' show BrandMark;
+import '../widgets/labelled_field.dart';
 
 /// Signing in.
 ///
@@ -234,7 +235,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
             ),
             const SizedBox(height: Gap.lg),
           ],
-          _Field(
+          LabelledField(
             label: 'Username',
             error: _usernameMissing ?? form.fieldErrors['username'],
             child: ShadInput(
@@ -257,7 +258,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
             ),
           ),
           const SizedBox(height: Gap.lg),
-          _Field(
+          LabelledField(
             label: 'Password',
             error: _passwordMissing ?? form.fieldErrors['password'],
             child: ShadInput(
@@ -338,48 +339,6 @@ class _LoginFormState extends ConsumerState<LoginForm> {
 ///
 /// The message takes the critical tone's ink rather than its accent: it is
 /// text, and text has to clear 4.5:1.
-class _Field extends StatelessWidget {
-  const _Field({required this.label, required this.child, this.error});
-
-  final String label;
-  final Widget child;
-  final String? error;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(label, style: context.texts.small),
-        const SizedBox(height: Gap.sm - 2),
-        child,
-        if (error != null) ...[
-          const SizedBox(height: Gap.xs + 2),
-          Row(
-            children: [
-              Icon(
-                LucideIcons.circleAlert,
-                size: Measure.iconSm,
-                color: context.toneColors(Tone.critical).onTint,
-              ),
-              const SizedBox(width: Gap.xs + 2),
-              Expanded(
-                child: Text(
-                  error!,
-                  style: context.texts.muted.copyWith(
-                    color: context.toneColors(Tone.critical).onTint,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 /// A tinted line of explanation above the form.
 class _Notice extends StatelessWidget {
   const _Notice({
