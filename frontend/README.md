@@ -19,7 +19,7 @@ That points at `http://localhost:9001/api`, which is the backend's own default.
 Against another server:
 
 ```
-flutter run --dart-define=API_BASE_URL=https://stark-vms-api.onrender.com/api
+flutter run --dart-define=API_BASE_URL=https://stark-vms-api-0uaz.onrender.com/api
 ```
 
 The base URL is a compile-time constant, not a file read at startup: a release
@@ -69,7 +69,7 @@ A deploy can also be made by hand from a local build, which is useful for
 checking something without a commit:
 
 ```
-flutter build web --release --dart-define=API_BASE_URL=https://stark-vms-api.onrender.com/api
+flutter build web --release --dart-define=API_BASE_URL=https://stark-vms-api-0uaz.onrender.com/api
 netlify deploy --dir=build/web --prod
 ```
 

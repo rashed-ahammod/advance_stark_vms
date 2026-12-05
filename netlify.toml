@@ -37,13 +37,13 @@
   #
   # It is compiled in, not read at runtime: a release build cannot be pointed at
   # the wrong server by editing a file on the server that hosts it.
-  API_BASE_URL = "https://stark-vms-api.onrender.com/api"
+  API_BASE_URL = "https://stark-vms-api-0uaz.onrender.com/api"
 
 # A deploy preview is still the same backend, but it arrives from a different
 # origin - so the backend's CORS_ALLOWED_ORIGINS has to include
 # https://*--<site>.netlify.app for a preview to be able to call it at all.
 [context.deploy-preview.environment]
-  API_BASE_URL = "https://stark-vms-api.onrender.com/api"
+  API_BASE_URL = "https://stark-vms-api-0uaz.onrender.com/api"
 
 # Every path is the app's. Without this, Netlify looks for a file called
 # /vehicles, finds none, and answers 404 - so a reload of any page but the
