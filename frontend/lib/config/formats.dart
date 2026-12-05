@@ -50,6 +50,23 @@ class Fmt {
   /// For a tight space, where the exact figure is one tap away: `12K`.
   static String compact(num value) => _compact.format(value);
 
+  /// A file's size, in the units the server itself uses when it names the
+  /// limit: `4.6 MB`, `812 KB`. Decimal, not binary, for the same reason -
+  /// a "5 MB limit" beside a file the client called 4.8 MiB would not add up
+  /// for the reader.
+  static String fileSize(int? bytes) {
+    if (bytes == null) {
+      return '-';
+    }
+    if (bytes < 1000) {
+      return '$bytes B';
+    }
+    if (bytes < 1000000) {
+      return '${_decimal.format(bytes / 1000)} KB';
+    }
+    return '${_decimal.format(bytes / 1000000)} MB';
+  }
+
   /// An odometer reading, which is always a whole number of kilometres.
   static String kilometres(num? value) =>
       value == null ? '-' : '${_grouped.format(value.round())} km';

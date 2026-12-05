@@ -5,10 +5,13 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../config/app_colors.dart';
 import '../config/app_theme.dart';
 import '../config/design.dart';
+import '../config/destinations.dart';
 import '../config/formats.dart';
 import '../models/expiry_status.dart';
 import '../models/vehicle_document.dart';
 import '../models/vehicle_overview.dart';
+import '../providers/document_providers.dart';
+import '../providers/navigation_providers.dart';
 import '../providers/photo_providers.dart';
 import '../providers/vehicle_overview_providers.dart';
 import '../repositories/api_exception.dart';
@@ -130,7 +133,10 @@ class _Body extends StatelessWidget {
     final left = <Widget>[
       _IdentityCard(overview: overview),
       const SizedBox(height: Gap.lg),
-      _PapersCard(documents: overview.documents),
+      _PapersCard(
+        documents: overview.documents,
+        vehicleId: overview.vehicle.id,
+      ),
       const SizedBox(height: Gap.lg),
       _ServiceCard(maintenance: overview.maintenance),
     ];
@@ -297,13 +303,17 @@ class _AttentionCard extends StatelessWidget {
 }
 
 /// The papers in force, and the one to renew first.
-class _PapersCard extends StatelessWidget {
-  const _PapersCard({required this.documents});
+class _PapersCard extends ConsumerWidget {
+  const _PapersCard({required this.documents, this.vehicleId});
 
   final DocumentOverview documents;
 
+  /// Null only for a vehicle with no id, which the server never sends; it is
+  /// nullable because the model's id is.
+  final int? vehicleId;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final next = documents.nextToExpire;
 
     return AppCard(
@@ -349,6 +359,31 @@ class _PapersCard extends StatelessWidget {
           if (next != null) ...[
             const SizedBox(height: Gap.lg),
             _NextPaper(document: next),
+          ],
+          if (vehicleId case final id?) ...[
+            const SizedBox(height: Gap.lg),
+            Align(
+              alignment: Alignment.centerLeft,
+              // The counts are a summary; the papers themselves live on the
+              // documents screen, which this narrows to one vehicle rather
+              // than drawing a second list here that would have to be kept in
+              // step with it.
+              child: ShadButton.ghost(
+                onPressed: () {
+                  ref.read(documentQueryProvider.notifier)
+                    ..setVehicle(id)
+                    ..setArchived(false);
+                  ref.read(sectionProvider.notifier).go(AppSection.documents);
+                },
+                trailing: const Icon(
+                  LucideIcons.arrowRight,
+                  size: Measure.iconSm,
+                ),
+                child: Text(
+                  documents.total == 0 ? 'Add a paper' : 'See the papers',
+                ),
+              ),
+            ),
           ],
         ],
       ),
