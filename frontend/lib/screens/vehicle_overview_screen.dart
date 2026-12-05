@@ -9,6 +9,7 @@ import '../config/formats.dart';
 import '../models/expiry_status.dart';
 import '../models/vehicle_document.dart';
 import '../models/vehicle_overview.dart';
+import '../providers/photo_providers.dart';
 import '../providers/vehicle_overview_providers.dart';
 import '../repositories/api_exception.dart';
 import '../widgets/alert_row.dart';

@@ -13,7 +13,7 @@ import 'package:stark_vms_app/providers/api_providers.dart';
 import 'package:stark_vms_app/providers/auth_providers.dart';
 import 'package:stark_vms_app/providers/retry_policy.dart';
 import 'package:stark_vms_app/providers/theme_providers.dart';
-import 'package:stark_vms_app/providers/vehicle_overview_providers.dart';
+import 'package:stark_vms_app/providers/photo_providers.dart';
 import 'package:stark_vms_app/repositories/prefs_store.dart';
 import 'package:stark_vms_app/repositories/session_store.dart';
 import 'package:stark_vms_app/screens/vehicle_overview_screen.dart';

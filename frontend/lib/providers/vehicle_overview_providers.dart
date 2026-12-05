@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/vehicle_overview.dart';
@@ -43,37 +42,3 @@ final selectedVehicleProvider =
     NotifierProvider<SelectedVehicleNotifier, int?>(
       SelectedVehicleNotifier.new,
     );
-
-/// Which photo to read, and which version of it.
-///
-/// The stamp is part of the key on purpose. The photo endpoint's URL carries
-/// no version, so a replaced photo would otherwise be served from the cache
-/// this provider is; `photoUpdatedAt` is what the vehicle response sends to
-/// tell a client its copy is stale, and keying on it means a new photo is a
-/// new request and an unchanged one is not.
-@immutable
-class PhotoRef {
-  const PhotoRef(this.vehicleId, this.updatedAt);
-
-  final int vehicleId;
-  final DateTime? updatedAt;
-
-  @override
-  bool operator ==(Object other) =>
-      other is PhotoRef &&
-      other.vehicleId == vehicleId &&
-      other.updatedAt == updatedAt;
-
-  @override
-  int get hashCode => Object.hash(vehicleId, updatedAt);
-}
-
-/// The photo's bytes, or null when the vehicle has none.
-///
-/// Through the repository rather than an image widget given a URL, because
-/// reading one needs the bearer token. A `404` is an answer - there is no
-/// photo - not a failure, and comes back as null.
-final vehiclePhotoProvider = FutureProvider.autoDispose
-    .family<Uint8List?, PhotoRef>((ref, photo) {
-      return ref.watch(photoRepositoryProvider).getVehiclePhoto(photo.vehicleId);
-    });
