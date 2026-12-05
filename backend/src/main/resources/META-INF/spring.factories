@@ -1,0 +1,5 @@
+# Registers the DATABASE_URL translation. An environment post-processor runs
+# before the application context exists, so it cannot be a bean: Spring Boot
+# finds it here, by name, through SpringFactoriesLoader.
+org.springframework.boot.EnvironmentPostProcessor=\
+  com.example.stark_group_vms.config.RenderDatabaseUrl

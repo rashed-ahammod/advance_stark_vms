@@ -26,8 +26,16 @@ class ApiConfig {
     return '$root/actuator/health';
   }
 
-  /// Connecting is either quick or hopeless, so it gets the shorter budget.
-  static const Duration connectTimeout = Duration(seconds: 30);
+  /// Long enough for a sleeping server to wake up.
+  ///
+  /// On a local backend connecting is either instant or hopeless, and 30
+  /// seconds was plenty. A free hosting tier stops the container after a
+  /// quarter of an hour idle and starts it again on the next request, which
+  /// takes the better part of a minute - so the first request after a quiet
+  /// morning would have failed on a server that was about to answer perfectly
+  /// well. Waiting is the honest thing to do there; the slow-request hint
+  /// above already tells the reader something is taking a while.
+  static const Duration connectTimeout = Duration(seconds: 90);
 
   /// Reading and writing get longer: an export or a photo upload is slow by
   /// nature, and cutting one off halfway is worse than waiting.

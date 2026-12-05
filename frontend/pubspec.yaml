@@ -42,6 +42,13 @@ dependencies:
   intl: ^0.20.2
   file_picker: ^13.4.1
 
+  # Imported directly by lib/repositories/save_behaviour_web.dart, and only
+  # there: the browser's save dialog has to be asked for by name, and whether
+  # this browser has one decides what the app says after a save. A federated
+  # plugin's web half is normally a transitive detail, so it is declared here
+  # to be a dependency this app really does reach into.
+  file_picker_web: ^4.2.2
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

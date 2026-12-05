@@ -1,12 +1,12 @@
 {
-    "name": "stark_vms_app",
-    "short_name": "stark_vms_app",
+    "name": "Stark Group VMS",
+    "short_name": "Stark VMS",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#F7F7F8",
+    "theme_color": "#F7F7F8",
+    "description": "Stark Group vehicle management: the fleet, its drivers, their documents and what each vehicle is due for.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

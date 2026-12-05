@@ -1,6 +1,11 @@
-.git
-.gradle
-build
-.idea
-*.iml
-.DS_Store
+# What the image does not need. The build runs ./gradlew inside the container, so
+# a local build directory would be copied in only to be overwritten - and on a
+# full build it is hundreds of megabytes of context sent for nothing.
+build/
+.gradle/
+*.log
+
+# Documentation and deployment description: read by people and by Render, never
+# by the compiler.
+API.md
+schema.sql

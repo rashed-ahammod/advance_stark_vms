@@ -1,46 +1,142 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
   <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
+    Replaced by the `--base-href` argument to `flutter build`. The app is served
+    from the root of its own site, so the default is right; a build published
+    under a sub-path has to pass its own.
   -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
-  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="A new Flutter project.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Stark Group vehicle management: the fleet, its drivers, their documents and what each vehicle is due for.">
 
-  <!-- iOS meta tags & icons -->
+  <!--
+    The colour the browser paints its own chrome with. Both are the app's page
+    colour, so the frame around the app matches the app, and switching the
+    system theme does not leave a pale bar above a dark screen.
+  -->
+  <meta name="theme-color" content="#F7F7F8" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0B0B0C" media="(prefers-color-scheme: dark)">
+
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="stark_vms_app">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Stark VMS">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
 
-  <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>stark_vms_app</title>
+  <title>Stark Group VMS</title>
   <link rel="manifest" href="manifest.json">
+
+  <style>
+    /*
+      What the reader looks at while the engine downloads. On a cold cache that
+      is a few seconds of several megabytes, and the alternative is a white
+      rectangle that gives no sign the page is working.
+
+      It is deliberately plain CSS and no web font: it has to be painted from
+      the first byte of HTML, before anything else has arrived, and a font
+      request would be one more thing to wait for. The colours are the app's
+      own page and ink, so the handover to the real app is not a flash.
+    */
+    html, body {
+      margin: 0;
+      height: 100%;
+      background-color: #F7F7F8;
+      color: #666666;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          Helvetica, Arial, sans-serif;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      html, body {
+        background-color: #0B0B0C;
+        color: #9C9C9C;
+      }
+    }
+
+    #boot {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      transition: opacity 200ms ease-out;
+      /*
+        If this placeholder ever outlived the app it covers, it would swallow
+        every click on a screen that was working perfectly well. It takes no
+        input at any point, so that can never happen.
+      */
+      pointer-events: none;
+    }
+
+    #boot-spinner {
+      width: 28px;
+      height: 28px;
+      border: 2px solid currentColor;
+      border-top-color: transparent;
+      border-radius: 50%;
+      animation: boot-spin 700ms linear infinite;
+    }
+
+    #boot-label {
+      font-size: 14px;
+      letter-spacing: 0.01em;
+    }
+
+    @keyframes boot-spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /*
+      Somebody who has asked their system for less movement gets the words
+      without the spinner turning.
+    */
+    @media (prefers-reduced-motion: reduce) {
+      #boot-spinner { animation: none; }
+    }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
+  <div id="boot" role="status" aria-live="polite">
+    <div id="boot-spinner"></div>
+    <div id="boot-label">Loading Stark Group VMS</div>
+  </div>
 
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
   <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // The engine announces its first painted frame on the window, which is the
+    // moment there is something behind this placeholder to show. The observer
+    // is a second route to the same conclusion, in case a future engine stops
+    // firing the event; the timer is a third, because a placeholder that
+    // outlives the app would hide a working screen - and a reader who can see
+    // the app is better served than one kept looking at a spinner.
+    (function () {
+      var boot = document.getElementById('boot');
+      if (!boot) return;
+
+      var done = false;
+      function clear() {
+        if (done) return;
+        done = true;
+        watcher.disconnect();
+        clearTimeout(fallback);
+        boot.style.opacity = '0';
+        setTimeout(function () { boot.remove(); }, 200);
+      }
+
+      var watcher = new MutationObserver(function () {
+        if (document.querySelector('flutter-view, flt-glass-pane')) clear();
+      });
+
+      window.addEventListener('flutter-first-frame', clear);
+      watcher.observe(document.body, {childList: true, subtree: true});
+      var fallback = setTimeout(clear, 30000);
+    })();
+  </script>
 </body>
 </html>

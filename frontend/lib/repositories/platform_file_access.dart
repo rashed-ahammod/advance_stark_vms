@@ -3,6 +3,11 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 
 import 'file_access.dart';
+// The browser saves differently from every other platform, and the difference
+// changes what the app says afterwards. Kept in its own pair of files so the
+// web-only knowledge is not compiled into a desktop build.
+import 'save_behaviour.dart'
+    if (dart.library.js_interop) 'save_behaviour_web.dart';
 
 /// The platform's own file dialogs.
 ///
@@ -53,9 +58,12 @@ class PlatformFileAccess implements FileAccess {
       bytes: bytes,
       mimeType: contentTypeFor(suggestedName) ?? 'application/octet-stream',
       dialogTitle: 'Save a copy',
+      webOptions: saveFileOptions,
     );
-    // Null is a cancelled dialog; the caller says nothing in that case.
-    return saved?.toString();
+    // Null is a cancelled dialog, and the caller says nothing in that case -
+    // except in a browser that can only download, where the file was saved and
+    // downloadedAs names the place it went.
+    return saved?.toString() ?? downloadedAs(suggestedName);
   }
 
   /// What a file is, read off its name, for the platforms whose picker does

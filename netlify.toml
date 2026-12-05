@@ -1,0 +1,91 @@
+# How Netlify builds and serves the Flutter Web client.
+#
+# One file instead of a form, for the same reason as render.yaml: every setting
+# here is a way to get this wrong. A publish directory left at the repository
+# root serves the source tree. A missing SPA rewrite turns a page reload on any
+# route into a 404 from Netlify, before the app is ever loaded. A missing
+# API_BASE_URL compiles the client against http://localhost:9001, which in a
+# browser on someone else's machine means their own machine.
+#
+# Netlify's build image has no Flutter, so the build fetches one. It is pinned:
+# an unpinned "stable" means a toolchain upgrade can break a deploy nobody
+# touched, and the version that built the last good deploy would be unknown.
+
+[build]
+  # The repository holds the backend and this client side by side.
+  base = "frontend"
+  publish = "build/web"
+  command = """
+    set -e
+    if [ ! -d "$HOME/flutter" ]; then
+      git clone https://github.com/flutter/flutter.git --depth 1 \
+        --branch "$FLUTTER_VERSION" "$HOME/flutter"
+    fi
+    export PATH="$HOME/flutter/bin:$PATH"
+    flutter --version
+    flutter pub get
+    flutter build web --release --dart-define=API_BASE_URL="$API_BASE_URL"
+  """
+
+[build.environment]
+  # Match the SDK the app is developed against: pubspec asks for Dart ^3.13.4,
+  # and this Flutter carries 3.13.7.
+  FLUTTER_VERSION = "3.47.8"
+
+  # The deployed backend, including /api. Set per context below, and overridden
+  # in the Netlify UI for a branch that talks to a different server.
+  #
+  # It is compiled in, not read at runtime: a release build cannot be pointed at
+  # the wrong server by editing a file on the server that hosts it.
+  API_BASE_URL = "https://stark-vms-api.onrender.com/api"
+
+# A deploy preview is still the same backend, but it arrives from a different
+# origin - so the backend's CORS_ALLOWED_ORIGINS has to include
+# https://*--<site>.netlify.app for a preview to be able to call it at all.
+[context.deploy-preview.environment]
+  API_BASE_URL = "https://stark-vms-api.onrender.com/api"
+
+# Every path is the app's. Without this, Netlify looks for a file called
+# /vehicles, finds none, and answers 404 - so a reload of any page but the
+# first one fails. Status 200, not 301: the address bar must keep the route the
+# app is about to read.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+# The engine and the compiled app carry a content hash in their names, so they
+# can be kept for a year. Everything else is left on Netlify's default, which
+# revalidates - importantly index.html, which must not be cached, or a reader
+# keeps loading yesterday's app.
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+[[headers]]
+  for = "/canvaskit/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
+
+# The service worker decides when a new version is picked up, so it is the one
+# file that must always be fetched fresh.
+[[headers]]
+  for = "/flutter_service_worker.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+# The app sends a bearer token to one known API and loads nothing from anywhere
+# else, so there is no reason for the page to be embeddable or for a browser to
+# guess at a content type.
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
