@@ -128,6 +128,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/auth/login").permitAll()
+                        // Opening an account cannot require an account.
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
                         // Render polls this to decide whether the instance is live.
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         // Without this, the ERROR dispatch is itself authenticated and

@@ -61,3 +61,27 @@ class LoginRequest {
 
   Map<String, dynamic> toJson() => _$LoginRequestToJson(this);
 }
+
+/// The body of a registration.
+///
+/// Separate from [LoginRequest] rather than an optional third field on it: the
+/// two go to different endpoints with different rules, and a nullable
+/// `fullName` on the login body would invite sending one where it means
+/// nothing.
+@JsonSerializable()
+class RegisterRequest {
+  const RegisterRequest({
+    required this.username,
+    required this.password,
+    required this.fullName,
+  });
+
+  final String username;
+  final String password;
+  final String fullName;
+
+  factory RegisterRequest.fromJson(Map<String, dynamic> json) =>
+      _$RegisterRequestFromJson(json);
+
+  Map<String, dynamic> toJson() => _$RegisterRequestToJson(this);
+}

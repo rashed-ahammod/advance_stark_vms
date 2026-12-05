@@ -3,12 +3,16 @@ import 'package:flutter/foundation.dart';
 
 import '../config/api_config.dart';
 
-/// The one endpoint that must not carry a token, and whose `401` means "wrong
-/// password" rather than "your session is over".
-const String _loginPath = '/auth/login';
+/// The two endpoints that carry credentials instead of a token.
+///
+/// Neither sends an `Authorization` header - there may be a stale one stored,
+/// and offering it to an endpoint that does not read it is noise at best. And
+/// a `401` from either means "wrong password", not "your session is over", so
+/// it must not clear a session that may be perfectly good.
+const List<String> _credentialPaths = ['/auth/login', '/auth/register'];
 
-bool _isLoginRequest(RequestOptions options) =>
-    options.path.contains(_loginPath);
+bool _isCredentialRequest(RequestOptions options) =>
+    _credentialPaths.any(options.path.contains);
 
 bool _isAuthRequest(RequestOptions options) => options.path.contains('/auth/');
 
@@ -51,7 +55,7 @@ Dio createDioClient({
   dio.interceptors.add(
     InterceptorsWrapper(
       onRequest: (options, handler) {
-        if (!_isLoginRequest(options)) {
+        if (!_isCredentialRequest(options)) {
           final token = readToken();
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
@@ -61,7 +65,7 @@ Dio createDioClient({
       },
       onError: (error, handler) {
         if (error.response?.statusCode == 401 &&
-            !_isLoginRequest(error.requestOptions)) {
+            !_isCredentialRequest(error.requestOptions)) {
           onUnauthorized();
         }
         handler.next(error);

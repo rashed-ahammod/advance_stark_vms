@@ -44,3 +44,17 @@ Map<String, dynamic> _$LoginRequestToJson(LoginRequest instance) =>
       'username': instance.username,
       'password': instance.password,
     };
+
+RegisterRequest _$RegisterRequestFromJson(Map<String, dynamic> json) =>
+    RegisterRequest(
+      username: json['username'] as String,
+      password: json['password'] as String,
+      fullName: json['fullName'] as String,
+    );
+
+Map<String, dynamic> _$RegisterRequestToJson(RegisterRequest instance) =>
+    <String, dynamic>{
+      'username': instance.username,
+      'password': instance.password,
+      'fullName': instance.fullName,
+    };

@@ -11,17 +11,24 @@ import '../config/design.dart';
 /// reader can still see what the box is for while being told what is wrong
 /// with it. It wears the critical tone's text colour and an icon, never colour
 /// alone.
+///
+/// A [hint] occupies the same line when there is nothing wrong - the rule the
+/// field will be judged by, said before it is broken rather than after. The
+/// error replaces it, because a rule and the complaint about that rule say the
+/// same thing twice.
 class LabelledField extends StatelessWidget {
   const LabelledField({
     required this.label,
     required this.child,
     super.key,
     this.error,
+    this.hint,
   });
 
   final String label;
   final Widget child;
   final String? error;
+  final String? hint;
 
   @override
   Widget build(BuildContext context) {
@@ -31,6 +38,13 @@ class LabelledField extends StatelessWidget {
         Text(label, style: context.texts.small),
         const SizedBox(height: Gap.sm - 2),
         child,
+        if (error == null && hint != null) ...[
+          const SizedBox(height: Gap.xs + 2),
+          Text(
+            hint!,
+            style: context.texts.muted.copyWith(color: context.surfaces.inkFaint),
+          ),
+        ],
         if (error != null) ...[
           const SizedBox(height: Gap.xs + 2),
           Row(

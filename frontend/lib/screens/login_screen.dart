@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart' show Scaffold;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,9 +7,9 @@ import '../config/app_colors.dart';
 import '../config/app_theme.dart';
 import '../config/design.dart';
 import '../providers/auth_providers.dart';
-import '../providers/theme_providers.dart';
-import '../widgets/app_shell.dart' show BrandMark;
 import '../widgets/labelled_field.dart';
+import 'auth_page.dart';
+import 'register_screen.dart';
 
 /// Signing in.
 ///
@@ -29,117 +28,10 @@ class LoginScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final layout = Layout.of(context);
-    final surfaces = context.surfaces;
-
-    const form = Center(
-      child: SingleChildScrollView(
-        padding: EdgeInsets.all(Gap.xl),
-        child: LoginForm(),
-      ),
-    );
-
-    return Scaffold(
-      backgroundColor: surfaces.page,
-      body: layout.hasRoomForDetail
-          ? const Row(
-              children: [
-                Expanded(child: _BrandPanel()),
-                Expanded(child: SafeArea(child: form)),
-              ],
-            )
-          : const SafeArea(child: form),
-    );
+    return const AuthPage(form: LoginForm());
   }
 }
 
-/// The ink panel beside the form on a wide window.
-///
-/// Deliberately not a photograph of a truck: a stock image would be the one
-/// uncontrolled colour in an app whose whole discipline is that colour means
-/// state. Ink, the monogram and three plain lines do the job.
-class _BrandPanel extends StatelessWidget {
-  const _BrandPanel();
-
-  @override
-  Widget build(BuildContext context) {
-    final surfaces = context.surfaces;
-    final texts = context.texts;
-    // On the ink panel, text is the inverse ink; the quieter lines are the
-    // same colour at 72%, which still clears 7:1 against the panel.
-    final onPanel = surfaces.inkInverse;
-    final quiet = onPanel.withValues(alpha: 0.72);
-
-    return ColoredBox(
-      color: surfaces.ink,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(Gap.huge),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: onPanel,
-                  borderRadius: Corner.card,
-                ),
-                child: SizedBox.square(
-                  dimension: 46,
-                  child: Center(
-                    child: Text(
-                      'S',
-                      style: texts.h2.copyWith(
-                        color: surfaces.ink,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: Gap.xl),
-              Text(
-                'Stark Group\nvehicle management',
-                style: texts.h1Large.copyWith(color: onPanel, height: 1.15),
-              ),
-              const SizedBox(height: Gap.lg),
-              Text(
-                'The fleet, its drivers, their papers and every service - in '
-                'one place, with the dates that matter counted down for you.',
-                style: texts.lead.copyWith(color: quiet),
-              ),
-              const SizedBox(height: Gap.huge),
-              for (final line in const [
-                (LucideIcons.car, 'Every vehicle, with its driver and status'),
-                (
-                  LucideIcons.fileText,
-                  'Papers that tell you before they lapse',
-                ),
-                (LucideIcons.wrench, 'Services recorded, and the next one due'),
-              ]) ...[
-                Row(
-                  children: [
-                    Icon(line.$1, size: Measure.iconMd, color: quiet),
-                    const SizedBox(width: Gap.md),
-                    Expanded(
-                      child: Text(
-                        line.$2,
-                        style: texts.small.copyWith(color: quiet),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: Gap.md),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// The form, and everything it has to say back.
 class LoginForm extends ConsumerStatefulWidget {
   const LoginForm({super.key});
 
@@ -191,7 +83,6 @@ class _LoginFormState extends ConsumerState<LoginForm> {
   Widget build(BuildContext context) {
     final texts = context.texts;
     final surfaces = context.surfaces;
-    final layout = Layout.of(context);
     final form = ref.watch(loginFormProvider);
     final sessionExpired = ref.watch(authProvider).sessionExpired;
     final busy = form.isSubmitting;
@@ -202,13 +93,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           // The brand is already on the panel when there is one.
-          if (!layout.hasRoomForDetail) ...[
-            const Align(
-              alignment: Alignment.centerLeft,
-              child: BrandMark(showWords: true),
-            ),
-            const SizedBox(height: Gap.xl),
-          ],
+          const AuthFormHeading(),
           Text('Sign in', style: texts.h1),
           const SizedBox(height: Gap.xs + 2),
           Text(
@@ -217,7 +102,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
           ),
           const SizedBox(height: Gap.xl),
           if (sessionExpired && form.generalError == null) ...[
-            const _Notice(
+            const Notice(
               tone: Tone.info,
               icon: LucideIcons.clock,
               message:
@@ -228,7 +113,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
           ],
           if (form.generalError != null) ...[
             // The server's own sentence, or the network's - never a paraphrase.
-            _Notice(
+            Notice(
               tone: Tone.critical,
               icon: LucideIcons.circleAlert,
               message: form.generalError!,
@@ -298,7 +183,7 @@ class _LoginFormState extends ConsumerState<LoginForm> {
           ShadButton(
             onPressed: busy ? null : _submit,
             height: Measure.tapTarget,
-            leading: busy ? const _Spinner() : null,
+            leading: busy ? const Spinner() : null,
             child: Text(busy ? 'Signing in' : 'Sign in'),
           ),
           if (form.isSlow) ...[
@@ -311,113 +196,51 @@ class _LoginFormState extends ConsumerState<LoginForm> {
             ),
           ],
           const SizedBox(height: Gap.xl),
-          Align(
-            child: ShadButton.ghost(
-              onPressed: () => ref
-                  .read(themeModeProvider.notifier)
-                  .toggle(ShadTheme.of(context).brightness),
-              leading: Icon(
-                ShadTheme.of(context).brightness == Brightness.dark
-                    ? LucideIcons.sun
-                    : LucideIcons.moon,
-                size: Measure.iconSm,
-              ),
-              child: Text(
-                ShadTheme.of(context).brightness == Brightness.dark
-                    ? 'Light theme'
-                    : 'Dark theme',
-              ),
-            ),
-          ),
+          _CreateAccountLink(busy: busy),
+          const SizedBox(height: Gap.md),
+          const ThemeToggleLink(),
         ],
       ),
     );
   }
 }
 
-/// A labelled field with room for one message underneath.
+/// The way to the sign-up screen.
 ///
-/// The message takes the critical tone's ink rather than its accent: it is
-/// text, and text has to clear 4.5:1.
-/// A tinted line of explanation above the form.
-class _Notice extends StatelessWidget {
-  const _Notice({
-    required this.tone,
-    required this.icon,
-    required this.message,
-  });
+/// A line under the form rather than a second button beside "Sign in": almost
+/// everybody arriving here already has an account, and two buttons of equal
+/// weight would make them stop and read before doing the usual thing.
+class _CreateAccountLink extends StatelessWidget {
+  const _CreateAccountLink({required this.busy});
 
-  final Tone tone;
-  final IconData icon;
-  final String message;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.toneColors(tone);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.tint,
-        borderRadius: Corner.control,
-        border: Border.all(color: colors.border),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(Gap.md),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: Measure.iconMd, color: colors.onTint),
-            const SizedBox(width: Gap.sm),
-            Expanded(
-              child: Text(
-                message,
-                style: context.texts.muted.copyWith(
-                  color: colors.onTint,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ),
-          ],
+    final texts = context.texts;
+    final surfaces = context.surfaces;
+
+    // A Wrap, not a Row: on a narrow phone the sentence and the link together
+    // are wider than the screen, and a Row would clip the link rather than
+    // let it fall to the next line.
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(
+          'No account yet?',
+          style: texts.muted.copyWith(color: surfaces.inkMuted),
         ),
-      ),
-    );
-  }
-}
-
-/// A turning ring, for the one place in the app that waits on a request it
-/// cannot show the shape of.
-///
-/// Hand-rolled rather than Material's: this app's only Material import is the
-/// `Scaffold`, and a progress indicator would drag in a theme whose colours
-/// are not these.
-class _Spinner extends StatefulWidget {
-  const _Spinner();
-
-  @override
-  State<_Spinner> createState() => _SpinnerState();
-}
-
-class _SpinnerState extends State<_Spinner>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat();
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return RotationTransition(
-      turns: _controller,
-      child: Icon(
-        LucideIcons.loaderCircle,
-        size: Measure.iconSm,
-        color: context.surfaces.inkInverse,
-      ),
+        ShadButton.link(
+          // Disabled while a sign-in is in flight, like everything else on the
+          // form: leaving in the middle of a request that is about to succeed
+          // would sign them in behind the screen they just opened.
+          onPressed: busy
+              ? null
+              : () => Navigator.of(context).push(registerRoute()),
+          child: const Text('Create one'),
+        ),
+      ],
     );
   }
 }

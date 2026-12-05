@@ -152,9 +152,13 @@ final authProvider = NotifierProvider<AuthNotifier, AuthState>(
   AuthNotifier.new,
 );
 
-/// What the login screen needs to draw itself while a sign-in is in flight.
-class LoginFormState {
-  const LoginFormState({
+/// What a credential form needs to draw itself while a request is in flight.
+///
+/// Shared by signing in and signing up: both have one button that must go
+/// quiet, one wait that may need explaining, one sentence from the server and
+/// one message per field. Two copies of this would drift.
+class AuthFormState {
+  const AuthFormState({
     this.isSubmitting = false,
     this.isSlow = false,
     this.generalError,
@@ -171,13 +175,13 @@ class LoginFormState {
   final String? generalError;
   final Map<String, String> fieldErrors;
 
-  LoginFormState copyWith({
+  AuthFormState copyWith({
     bool? isSubmitting,
     bool? isSlow,
     String? generalError,
     Map<String, String>? fieldErrors,
   }) {
-    return LoginFormState(
+    return AuthFormState(
       isSubmitting: isSubmitting ?? this.isSubmitting,
       isSlow: isSlow ?? this.isSlow,
       generalError: generalError,
@@ -186,9 +190,9 @@ class LoginFormState {
   }
 }
 
-class LoginFormNotifier extends Notifier<LoginFormState> {
+class LoginFormNotifier extends Notifier<AuthFormState> {
   @override
-  LoginFormState build() => const LoginFormState();
+  AuthFormState build() => const AuthFormState();
 
   /// Clears the server's complaint about one field once the user edits it;
   /// leaving it there while they type reads as the app arguing with them.
@@ -202,7 +206,7 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
   }
 
   void clearErrors() {
-    state = const LoginFormState();
+    state = const AuthFormState();
   }
 
   /// Signs in and stores the session. True when the user is now signed in.
@@ -221,11 +225,11 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
     final store = ref.read(sessionStoreProvider);
     final auth = ref.read(authProvider.notifier);
 
-    state = const LoginFormState(isSubmitting: true);
+    state = const AuthFormState(isSubmitting: true);
 
     final slowTimer = Timer(ApiConfig.slowRequestHint, () {
       if (ref.mounted && state.isSubmitting) {
-        state = const LoginFormState(isSubmitting: true, isSlow: true);
+        state = const AuthFormState(isSubmitting: true, isSlow: true);
       }
     });
 
@@ -239,11 +243,11 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
       );
       auth.onSignedIn(result.user);
 
-      _report(const LoginFormState());
+      _report(const AuthFormState());
       return true;
     } on ApiException catch (failure) {
       _report(
-        LoginFormState(
+        AuthFormState(
           generalError: failure.message,
           fieldErrors: failure.fieldErrors ?? const {},
         ),
@@ -251,7 +255,7 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
       return false;
     } on Object {
       _report(
-        const LoginFormState(
+        const AuthFormState(
           generalError: 'Something went wrong while signing in.',
         ),
       );
@@ -262,7 +266,7 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
   }
 
   /// Shows a result only if there is still a screen to show it on.
-  void _report(LoginFormState result) {
+  void _report(AuthFormState result) {
     if (ref.mounted) {
       state = result;
     }
@@ -270,6 +274,102 @@ class LoginFormNotifier extends Notifier<LoginFormState> {
 }
 
 final loginFormProvider =
-    NotifierProvider.autoDispose<LoginFormNotifier, LoginFormState>(
+    NotifierProvider.autoDispose<LoginFormNotifier, AuthFormState>(
       LoginFormNotifier.new,
+    );
+
+/// Opening an account, and signing in with it.
+///
+/// A near-twin of [LoginFormNotifier] and deliberately not folded into it: the
+/// two differ in the call they make and in what a failure can mean, and a
+/// single notifier with a boolean for which one it is would hide that behind a
+/// flag read in three places.
+class RegisterFormNotifier extends Notifier<AuthFormState> {
+  @override
+  AuthFormState build() => const AuthFormState();
+
+  void clearFieldError(String field) {
+    if (!state.fieldErrors.containsKey(field)) {
+      return;
+    }
+    state = state.copyWith(
+      fieldErrors: Map<String, String>.of(state.fieldErrors)..remove(field),
+    );
+  }
+
+  void clearErrors() {
+    state = const AuthFormState();
+  }
+
+  /// Opens the account and stores the session. True when they are now signed in.
+  ///
+  /// Like the sign-in, everything is read before the request goes out: this
+  /// provider is auto-disposed, and an account the server has already created
+  /// must not be lost because the screen that asked for it went away.
+  Future<bool> submit({
+    required String username,
+    required String password,
+    required String fullName,
+  }) async {
+    final repository = ref.read(authRepositoryProvider);
+    final store = ref.read(sessionStoreProvider);
+    final auth = ref.read(authProvider.notifier);
+
+    state = const AuthFormState(isSubmitting: true);
+
+    final slowTimer = Timer(ApiConfig.slowRequestHint, () {
+      if (ref.mounted && state.isSubmitting) {
+        state = const AuthFormState(isSubmitting: true, isSlow: true);
+      }
+    });
+
+    try {
+      final result = await repository.register(
+        username: username,
+        password: password,
+        fullName: fullName,
+      );
+
+      await store.save(
+        token: result.token,
+        user: result.user,
+        expiresInSeconds: result.expiresIn,
+      );
+      auth.onSignedIn(result.user);
+
+      _report(const AuthFormState());
+      return true;
+    } on ApiException catch (failure) {
+      // When the server named the fields, the banner is left off: its sentence
+      // is those same complaints strung together, and showing both says
+      // everything twice while pointing at nothing.
+      _report(
+        AuthFormState(
+          generalError: failure.hasFieldErrors ? null : failure.message,
+          fieldErrors: failure.fieldErrors ?? const {},
+        ),
+      );
+      return false;
+    } on Object {
+      _report(
+        const AuthFormState(
+          generalError: 'Something went wrong while creating the account.',
+        ),
+      );
+      return false;
+    } finally {
+      slowTimer.cancel();
+    }
+  }
+
+  void _report(AuthFormState result) {
+    if (ref.mounted) {
+      state = result;
+    }
+  }
+}
+
+final registerFormProvider =
+    NotifierProvider.autoDispose<RegisterFormNotifier, AuthFormState>(
+      RegisterFormNotifier.new,
     );
