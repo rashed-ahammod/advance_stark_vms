@@ -90,10 +90,23 @@ void main() {
     // fake clock does not advance a round trip.
     await tester.runAsync(() async {
       await tester.tap(find.text('Sign in').last);
-      // Real delays, not pumped frames: the answer arrives on the real clock,
-      // and the binding's fake one does not move it along.
-      await Future<void>.delayed(const Duration(milliseconds: 250));
     });
+
+    // Waited for rather than budgeted for: a fixed delay long enough on an
+    // idle machine is not long enough when the whole suite is running, and
+    // that is a test that fails for no reason at all.
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(LoginScreen)),
+    );
+    for (var attempt = 0; attempt < 60; attempt++) {
+      await tester.pump();
+      if (!container.read(loginFormProvider).isSubmitting) {
+        break;
+      }
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      });
+    }
     await tester.pump();
   }
 

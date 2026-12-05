@@ -25,10 +25,20 @@ import 'status_chip.dart';
 /// * **How late**, from the day count the server worked out against its own
 ///   today. The app never subtracts dates itself.
 class AlertRow extends StatelessWidget {
-  const AlertRow({required this.alert, super.key, this.onTap});
+  const AlertRow({
+    required this.alert,
+    super.key,
+    this.onTap,
+    this.includeVehicle = true,
+  });
 
   final FleetAlert alert;
   final VoidCallback? onTap;
+
+  /// Whether the subject names the vehicle. False on a vehicle's own screen,
+  /// where the page is already the vehicle - but the driver is still named,
+  /// because a licence alert is about a person.
+  final bool includeVehicle;
 
   /// What needs attention: the paper, the licence or the service, named.
   ///
@@ -64,12 +74,18 @@ class AlertRow extends StatelessWidget {
   ///
   /// A licence alert for a driver holding no vehicle has no vehicle number,
   /// which is why this is built rather than assumed.
-  static String subject(FleetAlert alert) {
+  static String subject(FleetAlert alert, {bool includeVehicle = true}) {
     final parts = <String>[
-      if (alert.vehicleNumber != null) alert.vehicleNumber!,
+      if (includeVehicle && alert.vehicleNumber != null) alert.vehicleNumber!,
       if (alert.driverName != null) alert.driverName!,
     ];
-    return parts.isEmpty ? 'Unassigned' : parts.join(' · ');
+    if (parts.isNotEmpty) {
+      return parts.join(' · ');
+    }
+    // Nothing left to name. On a vehicle's own page that is simply the vehicle
+    // itself; in the fleet feed it is an alert about a driver who holds no
+    // vehicle, which is worth saying.
+    return includeVehicle ? 'Unassigned' : 'This vehicle';
   }
 
   /// The one phrase that says what to do about it, and when.
@@ -169,7 +185,7 @@ class AlertRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  subject(alert),
+                  subject(alert, includeVehicle: includeVehicle),
                   style: texts.muted.copyWith(color: surfaces.inkMuted),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

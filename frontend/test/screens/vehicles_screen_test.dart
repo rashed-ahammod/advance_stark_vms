@@ -14,6 +14,7 @@ import 'package:stark_vms_app/providers/theme_providers.dart';
 import 'package:stark_vms_app/providers/vehicle_providers.dart';
 import 'package:stark_vms_app/repositories/prefs_store.dart';
 import 'package:stark_vms_app/repositories/session_store.dart';
+import 'package:stark_vms_app/screens/vehicle_overview_screen.dart';
 import 'package:stark_vms_app/screens/vehicles_screen.dart';
 import 'package:stark_vms_app/widgets/empty_state.dart';
 import 'package:stark_vms_app/widgets/error_view.dart';
@@ -53,6 +54,33 @@ const _metaBody = '''
     "allowedPhotoContentTypes": ["image/jpeg"],
     "maxExportRows": 10000, "documentExpiryWarningDays": 30
   }
+}
+''';
+
+/// Enough of an overview for the detail pane to render; the overview screen
+/// has its own tests for what is in it.
+const _overviewBody = '''
+{
+  "asOf": "2026-12-05",
+  "vehicle": {
+    "id": 2, "vehicleNumber": "DHAKA-GA-2", "vehicleType": "TRUCK",
+    "brand": "Toyota", "model": "Hiace", "manufacturingYear": 2019,
+    "color": "White", "fuelType": "DIESEL", "seatingCapacity": 12,
+    "currentOdometer": 84000, "hasPhoto": false, "photoUpdatedAt": null,
+    "driverId": null, "driverName": null, "driverPhone": null,
+    "status": "AVAILABLE", "createdAt": null, "updatedAt": null
+  },
+  "driver": null,
+  "documents": {
+    "total": 0, "expired": 0, "expiringSoon": 0, "valid": 0, "noExpiry": 0,
+    "archived": 0, "warningDays": 30, "nextToExpire": null
+  },
+  "maintenance": {
+    "totalRecords": 0, "totalCost": null, "lastService": null,
+    "nextServiceDate": null, "daysUntilNextService": null
+  },
+  "assignments": {"total": 0, "current": null},
+  "alerts": []
 }
 ''';
 
@@ -115,6 +143,9 @@ void main() {
     adapter = RecordingAdapter((options) {
       if (options.path.contains('/meta')) {
         return jsonResponse(_metaBody);
+      }
+      if (options.path.contains('/overview')) {
+        return jsonResponse(_overviewBody);
       }
       return (vehicles ?? (_) => jsonResponse(pageJson(const [1, 2, 3])))(
         options,
@@ -456,6 +487,85 @@ void main() {
       // filter they will not know is on.
       expect(tester.takeException(), isNull);
       expect(find.text('Any status'), findsOneWidget);
+      expect(find.byType(VehicleRow), findsNWidgets(3));
+    });
+  });
+
+  group('opening a vehicle', () {
+    testWidgets('shows it beside the list where there is room', (tester) async {
+      await pumpList(tester, size: const Size(1500, 1000));
+      await settle(tester);
+      expect(find.byType(DetailPane), findsNothing);
+
+      await tester.tap(find.text('DHAKA-GA-2'));
+      await settle(tester);
+
+      // The list stays: on a wide window, reading one vehicle should not cost
+      // the place the reader had in the fleet.
+      expect(find.byType(DetailPane), findsOneWidget);
+      expect(find.byType(VehicleRow), findsNWidgets(3));
+      expect(
+        adapter.requests.where((r) => r.path.contains('/overview')),
+        hasLength(1),
+      );
+    });
+
+    testWidgets('marks the row the pane is showing', (tester) async {
+      await pumpList(tester, size: const Size(1500, 1000));
+      await settle(tester);
+
+      await tester.tap(find.text('DHAKA-GA-2'));
+      await settle(tester);
+
+      final selected = tester
+          .widgetList<VehicleRow>(find.byType(VehicleRow))
+          .where((row) => row.selected);
+      expect(selected, hasLength(1));
+      expect(selected.single.vehicle.id, 2);
+    });
+
+    testWidgets('closing the pane gives the width back to the list', (
+      tester,
+    ) async {
+      await pumpList(tester, size: const Size(1500, 1000));
+      await settle(tester);
+
+      await tester.tap(find.text('DHAKA-GA-2'));
+      await settle(tester);
+      await tester.tap(find.text('Close'));
+      await settle(tester);
+
+      expect(find.byType(DetailPane), findsNothing);
+    });
+
+    testWidgets('on a narrower window it is a page of its own', (tester) async {
+      await pumpList(tester, size: const Size(900, 1000));
+      await settle(tester);
+
+      await tester.tap(find.text('DHAKA-GA-2'));
+      await settle(tester);
+
+      // No room for two readable columns, so the vehicle gets the window and
+      // the back control the reader expects.
+      expect(find.byType(DetailPane), findsNothing);
+      expect(find.byType(VehicleOverviewScreen), findsOneWidget);
+      expect(find.byType(VehicleRow), findsNothing);
+    });
+
+    testWidgets('on a phone too, and it comes back to the list', (
+      tester,
+    ) async {
+      await pumpList(tester, size: const Size(390, 844));
+      await settle(tester);
+
+      await tester.tap(find.text('DHAKA-GA-2'));
+      await settle(tester);
+      expect(find.byType(VehicleOverviewScreen), findsOneWidget);
+
+      await tester.tap(find.text('Close'));
+      await settle(tester);
+
+      expect(find.byType(VehicleOverviewScreen), findsNothing);
       expect(find.byType(VehicleRow), findsNWidgets(3));
     });
   });

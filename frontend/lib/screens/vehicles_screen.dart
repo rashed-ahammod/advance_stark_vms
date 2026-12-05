@@ -8,6 +8,7 @@ import '../config/formats.dart';
 import '../models/api_meta.dart';
 import '../models/vehicle.dart';
 import '../providers/meta_providers.dart';
+import '../providers/vehicle_overview_providers.dart';
 import '../providers/vehicle_providers.dart';
 import '../repositories/api_exception.dart';
 import '../widgets/app_card.dart';
@@ -20,6 +21,7 @@ import '../widgets/search_field.dart';
 import '../widgets/vehicle_row.dart';
 import 'vehicle_actions_sheet.dart';
 import 'vehicle_form_sheet.dart';
+import 'vehicle_overview_screen.dart';
 
 /// The fleet, as a list that is always the server's answer.
 ///
@@ -35,6 +37,31 @@ class VehiclesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final list = ref.watch(vehicleListProvider);
     final query = ref.watch(vehicleQueryProvider);
+    final layout = Layout.of(context);
+    // A detail pane only where there is room for the list and a readable
+    // vehicle beside it. Narrower than that, opening a vehicle is a page of
+    // its own, with the back control the reader already expects.
+    final selected = layout.hasRoomForDetail
+        ? ref.watch(selectedVehicleProvider)
+        : null;
+
+    final rows = switch (list) {
+      AsyncData(:final value) when value.isEmpty => _NoRows(
+        narrowed: query.isNarrowed,
+        onClear: () => ref.read(vehicleQueryProvider.notifier).clearFilters(),
+      ),
+      AsyncData(:final value) => _Rows(list: value, selectedId: selected),
+      AsyncError(:final error) => Align(
+        alignment: Alignment.topCenter,
+        child: AppCard(
+          child: ErrorView(
+            failure: _asApiException(error),
+            onRetry: () => ref.invalidate(vehicleListProvider),
+          ),
+        ),
+      ),
+      _ => const ListSkeleton(rows: 6),
+    };
 
     return AppPage(
       title: 'Vehicles',
@@ -57,24 +84,24 @@ class VehiclesScreen extends ConsumerWidget {
           const _Toolbar(),
           const SizedBox(height: Gap.lg),
           Expanded(
-            child: switch (list) {
-              AsyncData(:final value) when value.isEmpty => _NoRows(
-                narrowed: query.isNarrowed,
-                onClear: () =>
-                    ref.read(vehicleQueryProvider.notifier).clearFilters(),
-              ),
-              AsyncData(:final value) => _Rows(list: value),
-              AsyncError(:final error) => Align(
-                alignment: Alignment.topCenter,
-                child: AppCard(
-                  child: ErrorView(
-                    failure: _asApiException(error),
-                    onRetry: () => ref.invalidate(vehicleListProvider),
+            child: selected == null
+                ? rows
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(flex: 3, child: rows),
+                      const SizedBox(width: Gap.lg),
+                      Expanded(
+                        flex: 4,
+                        child: DetailPane(
+                          vehicleId: selected,
+                          onClose: () => ref
+                              .read(selectedVehicleProvider.notifier)
+                              .close(),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ),
-              _ => const ListSkeleton(rows: 6),
-            },
           ),
         ],
       ),
@@ -219,9 +246,13 @@ class _Toolbar extends ConsumerWidget {
 
 /// The rows, with the next page fetched as the end comes into view.
 class _Rows extends ConsumerStatefulWidget {
-  const _Rows({required this.list});
+  const _Rows({required this.list, this.selectedId});
 
   final VehicleList list;
+
+  /// Which row the detail pane is showing, so the list says where the reader
+  /// is. Null when there is no pane.
+  final int? selectedId;
 
   @override
   ConsumerState<_Rows> createState() => _RowsState();
@@ -274,6 +305,8 @@ class _RowsState extends ConsumerState<_Rows> {
         final vehicle = list.vehicles[index];
         return VehicleRow(
           vehicle: vehicle,
+          selected: vehicle.id == widget.selectedId,
+          onTap: () => openVehicle(context, ref, vehicle.id!),
           onActions: () => showVehicleActions(context, vehicle: vehicle),
         );
       },
@@ -384,6 +417,108 @@ class _NoRows extends StatelessWidget {
         onPressed: () => showVehicleForm(context),
         leading: const Icon(LucideIcons.plus, size: Measure.iconSm),
         child: const Text('Add vehicle'),
+      ),
+    );
+  }
+}
+
+/// Opens one vehicle: in the pane beside the list where there is room, and as
+/// a page of its own where there is not.
+void openVehicle(BuildContext context, WidgetRef ref, int id) {
+  if (Layout.of(context).hasRoomForDetail) {
+    ref.read(selectedVehicleProvider.notifier).open(id);
+    return;
+  }
+  Navigator.of(context).push(vehicleRoute(id));
+}
+
+/// The pushed page. Its own route rather than a section of the shell: it is
+/// one of many vehicles, and the back control is what a reader reaches for.
+Route<void> vehicleRoute(int id) {
+  return PageRouteBuilder<void>(
+    transitionDuration: Motion.base,
+    reverseTransitionDuration: Motion.fast,
+    pageBuilder: (context, animation, _) => _VehiclePage(vehicleId: id),
+    transitionsBuilder: (context, animation, _, child) {
+      // Along the reading direction, far enough to be seen and not so far
+      // that it reads as a different place.
+      return FadeTransition(
+        opacity: CurvedAnimation(parent: animation, curve: Motion.enter),
+        child: SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0.04, 0),
+            end: Offset.zero,
+          ).animate(CurvedAnimation(parent: animation, curve: Motion.enter)),
+          child: child,
+        ),
+      );
+    },
+  );
+}
+
+class _VehiclePage extends StatelessWidget {
+  const _VehiclePage({required this.vehicleId});
+
+  final int vehicleId;
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: context.surfaces.page,
+      child: SafeArea(
+        child: VehicleOverviewScreen(
+          vehicleId: vehicleId,
+          onClose: () => Navigator.of(context).maybePop(),
+          onDeleted: () => Navigator.of(context).maybePop(),
+        ),
+      ),
+    );
+  }
+}
+
+/// One vehicle beside the list.
+///
+/// The pane is given its own [MediaQuery] size, because it genuinely is a
+/// narrower viewport than the window: without that, the overview inside it
+/// would read the window's width, lay itself out in two columns and pad
+/// itself as though it had the whole page.
+class DetailPane extends StatelessWidget {
+  const DetailPane({
+    required this.vehicleId,
+    required this.onClose,
+    super.key,
+  });
+
+  final int vehicleId;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final surfaces = context.surfaces;
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: surfaces.card,
+        borderRadius: Corner.card,
+        border: Border.all(color: surfaces.border),
+      ),
+      child: ClipRRect(
+        borderRadius: Corner.card,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            return MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                size: Size(constraints.maxWidth, constraints.maxHeight),
+              ),
+              child: VehicleOverviewScreen(
+                key: ValueKey(vehicleId),
+                vehicleId: vehicleId,
+                onClose: onClose,
+                onDeleted: onClose,
+              ),
+            );
+          },
+        ),
       ),
     );
   }

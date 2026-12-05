@@ -26,23 +26,31 @@ import 'vehicle_form_sheet.dart';
 /// before it can go on the road. The same response carries `driverAssigned`
 /// for precisely that, so "In use" is offered but held shut with the reason on
 /// it, rather than sent and refused.
+/// [onDone] is told what happened, with the vehicle as the server returned it,
+/// or null when it was deleted. The list repaints itself through its own
+/// notifier; this is for a screen that is showing the same vehicle from
+/// another request - its overview - and would otherwise keep showing the
+/// status it had a moment ago.
 Future<void> showVehicleActions(
   BuildContext context, {
   required Vehicle vehicle,
+  void Function(Vehicle? updated)? onDone,
 }) {
   return showShadSheet<void>(
     context: context,
     side: Layout.of(context).isCompact
         ? ShadSheetSide.bottom
         : ShadSheetSide.right,
-    builder: (sheetContext) => _VehicleActions(vehicle: vehicle),
+    builder: (sheetContext) =>
+        _VehicleActions(vehicle: vehicle, onDone: onDone),
   );
 }
 
 class _VehicleActions extends ConsumerStatefulWidget {
-  const _VehicleActions({required this.vehicle});
+  const _VehicleActions({required this.vehicle, this.onDone});
 
   final Vehicle vehicle;
+  final void Function(Vehicle? updated)? onDone;
 
   @override
   ConsumerState<_VehicleActions> createState() => _VehicleActionsState();
@@ -61,7 +69,7 @@ class _VehicleActionsState extends ConsumerState<_VehicleActions> {
   /// and closing would take away the context for it.
   Future<void> _run(
     String key,
-    Future<void> Function() action, {
+    Future<Vehicle?> Function() action, {
     required String doing,
     required String done,
   }) async {
@@ -70,11 +78,12 @@ class _VehicleActionsState extends ConsumerState<_VehicleActions> {
     }
     setState(() => _busy = key);
     try {
-      await action();
+      final result = await action();
       if (!mounted) {
         return;
       }
       Navigator.of(context).pop();
+      widget.onDone?.call(result);
       showDone(context, done);
     } on ApiException catch (failure) {
       if (!mounted) {
@@ -132,7 +141,11 @@ class _VehicleActionsState extends ConsumerState<_VehicleActions> {
     }
     await _run(
       'delete',
-      () => ref.read(vehicleListProvider.notifier).delete(_vehicle.id!),
+      // Null: there is no vehicle to go back to.
+      () async {
+        await ref.read(vehicleListProvider.notifier).delete(_vehicle.id!);
+        return null;
+      },
       doing: 'delete ${_vehicle.vehicleNumber}',
       done: '${_vehicle.vehicleNumber} deleted',
     );
@@ -232,9 +245,21 @@ class _VehicleActionsState extends ConsumerState<_VehicleActions> {
             label: 'Edit details',
             detail: 'Number, type, brand, readings',
             enabled: _busy == null,
+            // The form opens on top of the sheet rather than replacing it, so
+            // cancelling it comes back here instead of back to the list, and
+            // nothing is closed until something has actually been saved.
             onPressed: () async {
-              Navigator.of(context).pop();
-              await showVehicleForm(context, vehicle: _vehicle);
+              // `this.context` rather than the builder's: the analyser can
+              // only tie a `mounted` check to the state's own context.
+              final saved = await showVehicleForm(
+                this.context,
+                vehicle: _vehicle,
+              );
+              if (!mounted || saved == null) {
+                return;
+              }
+              Navigator.of(this.context).pop();
+              widget.onDone?.call(saved);
             },
           ),
           const SizedBox(height: Gap.sm),
