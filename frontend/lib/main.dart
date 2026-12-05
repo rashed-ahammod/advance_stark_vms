@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 
+import 'config/app_theme.dart';
 import 'providers/auth_providers.dart';
 import 'providers/retry_policy.dart';
 import 'providers/theme_providers.dart';
@@ -40,14 +41,8 @@ class StarkVmsApp extends ConsumerWidget {
     return ShadApp(
       title: 'Stark VMS',
       themeMode: ref.watch(themeModeProvider),
-      theme: ShadThemeData(
-        brightness: Brightness.light,
-        colorScheme: const ShadSlateColorScheme.light(),
-      ),
-      darkTheme: ShadThemeData(
-        brightness: Brightness.dark,
-        colorScheme: const ShadSlateColorScheme.dark(),
-      ),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
       home: const AuthGate(),
     );
   }
