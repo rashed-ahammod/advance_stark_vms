@@ -7,6 +7,7 @@ import '../config/design.dart';
 import '../config/formats.dart';
 import '../models/api_meta.dart';
 import '../models/maintenance_record.dart';
+import '../providers/export_providers.dart';
 import '../providers/maintenance_providers.dart';
 import '../providers/meta_providers.dart';
 import '../providers/vehicle_providers.dart' show SortDir;
@@ -15,6 +16,7 @@ import '../widgets/app_card.dart';
 import '../widgets/app_page.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
+import '../widgets/export_button.dart';
 import '../widgets/filter_select.dart';
 import '../widgets/loading_skeletons.dart';
 import '../widgets/maintenance_row.dart';
@@ -68,6 +70,7 @@ class MaintenanceScreen extends ConsumerWidget {
       },
       scrollable: false,
       actions: [
+        const ExportButton(kind: ExportKind.maintenance),
         ShadButton(
           onPressed: () => recordService(context, ref),
           leading: const Icon(LucideIcons.plus, size: Measure.iconSm),

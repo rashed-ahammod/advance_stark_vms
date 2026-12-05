@@ -9,6 +9,7 @@ import '../models/api_meta.dart';
 import '../models/expiry_status.dart';
 import '../models/vehicle_document.dart';
 import '../providers/document_providers.dart';
+import '../providers/export_providers.dart';
 import '../providers/meta_providers.dart';
 import '../providers/vehicle_providers.dart' show SortDir;
 import '../repositories/api_exception.dart';
@@ -17,6 +18,7 @@ import '../widgets/app_page.dart';
 import '../widgets/document_row.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
+import '../widgets/export_button.dart';
 import '../widgets/filter_select.dart';
 import '../widgets/loading_skeletons.dart';
 import '../widgets/search_field.dart';
@@ -70,6 +72,7 @@ class DocumentsScreen extends ConsumerWidget {
       },
       scrollable: false,
       actions: [
+        const ExportButton(kind: ExportKind.documents),
         ShadButton(
           onPressed: () => addPaper(context, ref),
           leading: const Icon(LucideIcons.plus, size: Measure.iconSm),

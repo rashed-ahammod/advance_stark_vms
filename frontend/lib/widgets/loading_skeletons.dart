@@ -17,11 +17,7 @@ import 'app_card.dart';
 /// The effect is a slow pulse, not a fast shimmer: a dashboard that may hold
 /// twenty skeletons at once would otherwise look like it was vibrating.
 class LoadingSkeleton extends StatelessWidget {
-  const LoadingSkeleton({
-    required this.child,
-    super.key,
-    this.enabled = true,
-  });
+  const LoadingSkeleton({required this.child, super.key, this.enabled = true});
 
   /// A real subtree, built with placeholder values; [Skeletonizer] replaces its
   /// text and boxes with bones. Building the real widgets is the point: the
@@ -103,50 +99,61 @@ class ListSkeleton extends StatelessWidget {
     final surfaces = context.surfaces;
     return AppCard(
       padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          for (var i = 0; i < rows; i++)
-            DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(
-                    color: i == rows - 1
-                        ? const Color(0x00000000)
-                        : surfaces.border,
+      // The skeleton stands in for a list, so it is allowed to be taller than
+      // the space under the header - as the list itself is. Without this it is
+      // a plain Column in an Expanded, and a page whose header grows by one
+      // line turns the placeholder into an overflow.
+      child: SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(
+          children: [
+            for (var i = 0; i < rows; i++)
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(
+                      color: i == rows - 1
+                          ? const Color(0x00000000)
+                          : surfaces.border,
+                    ),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Gap.lg,
+                    vertical: Gap.md,
+                  ),
+                  child: Row(
+                    children: [
+                      if (hasLeading) ...[
+                        const SkeletonBox(
+                          width: 36,
+                          height: 36,
+                          radius: Corner.control,
+                        ),
+                        const SizedBox(width: Gap.md),
+                      ],
+                      const Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SkeletonBox(width: 148, height: 12),
+                            SizedBox(height: Gap.sm),
+                            SkeletonBox(width: 96, height: 10),
+                          ],
+                        ),
+                      ),
+                      const SkeletonBox(
+                        width: 72,
+                        height: 22,
+                        radius: Corner.chip,
+                      ),
+                    ],
                   ),
                 ),
               ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: Gap.lg,
-                  vertical: Gap.md,
-                ),
-                child: Row(
-                  children: [
-                    if (hasLeading) ...[
-                      const SkeletonBox(
-                        width: 36,
-                        height: 36,
-                        radius: Corner.control,
-                      ),
-                      const SizedBox(width: Gap.md),
-                    ],
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SkeletonBox(width: 148, height: 12),
-                          SizedBox(height: Gap.sm),
-                          SkeletonBox(width: 96, height: 10),
-                        ],
-                      ),
-                    ),
-                    const SkeletonBox(width: 72, height: 22, radius: Corner.chip),
-                  ],
-                ),
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

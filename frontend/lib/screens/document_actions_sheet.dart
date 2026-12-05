@@ -97,11 +97,9 @@ class _DocumentActionsState extends ConsumerState<_DocumentActions> {
         return;
       }
       setState(() => _busy = null);
-      showFailure(
-        context,
-        ApiException(message: failure.message),
-        whileDoing: 'save the $_kind',
-      );
+      // Not showFailure: the server answered with the scan, and it is this
+      // build that has nowhere to put it.
+      showProblem(context, failure.message);
     }
   }
 

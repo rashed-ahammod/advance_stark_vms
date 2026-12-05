@@ -9,6 +9,7 @@ import '../models/api_meta.dart';
 import '../models/driver.dart';
 import '../models/expiry_status.dart';
 import '../providers/driver_providers.dart';
+import '../providers/export_providers.dart';
 import '../providers/meta_providers.dart';
 import '../providers/vehicle_providers.dart' show SortDir;
 import '../repositories/api_exception.dart';
@@ -17,6 +18,7 @@ import '../widgets/app_page.dart';
 import '../widgets/driver_row.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/error_view.dart';
+import '../widgets/export_button.dart';
 import '../widgets/filter_select.dart';
 import '../widgets/loading_skeletons.dart';
 import '../widgets/search_field.dart';
@@ -74,6 +76,7 @@ class DriversScreen extends ConsumerWidget {
       },
       scrollable: false,
       actions: [
+        const ExportButton(kind: ExportKind.drivers),
         ShadButton(
           onPressed: () => showDriverForm(context),
           leading: const Icon(LucideIcons.plus, size: Measure.iconSm),

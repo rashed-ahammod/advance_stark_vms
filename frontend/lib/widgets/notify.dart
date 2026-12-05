@@ -25,6 +25,20 @@ void showFailure(BuildContext context, Object error, {String? whileDoing}) {
   );
 }
 
+/// Something went wrong on this side, not at the server.
+///
+/// Separate from [showFailure] so that "this build has no way to save a file"
+/// is not dressed up as a refusal the backend made. The title says where the
+/// trouble is; the sentence is the one the failure carried.
+void showProblem(BuildContext context, String message) {
+  ShadToaster.of(context).show(
+    ShadToast.destructive(
+      title: const Text('This app could not do that'),
+      description: Text(message),
+    ),
+  );
+}
+
 void showDone(BuildContext context, String message) {
   ShadToaster.of(context).show(ShadToast(description: Text(message)));
 }
