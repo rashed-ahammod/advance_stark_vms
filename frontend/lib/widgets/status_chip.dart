@@ -97,7 +97,17 @@ class StatusChip extends StatelessWidget {
               color: colors.onTint,
             ),
             SizedBox(width: dense ? Gap.xs : Gap.xs + 2),
-            Text(label, style: style),
+            // Flexible, so a chip in a narrow column shortens its word rather
+            // than overflowing the row it sits in. The icon never shrinks:
+            // that is the part that works without the word.
+            Flexible(
+              child: Text(
+                label,
+                style: style,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
       ),

@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:stark_vms_app/config/api_config.dart';
 import 'package:stark_vms_app/main.dart';
+import 'package:stark_vms_app/screens/login_screen.dart';
+import 'package:stark_vms_app/widgets/app_shell.dart';
 import 'package:stark_vms_app/models/auth.dart';
 import 'package:stark_vms_app/providers/auth_providers.dart';
 import 'package:stark_vms_app/network/dio_client.dart';
@@ -65,12 +67,18 @@ void main() {
     await tester.pump();
   }
 
-  testWidgets('with no stored session the app shows itself signed out', (
+  testWidgets('with no stored session the app opens on the sign-in screen', (
     tester,
   ) async {
     await pumpApp(tester);
 
-    expect(find.text('Signed out'), findsOneWidget);
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(
+      find.text('With the username and password you were given.'),
+      findsOneWidget,
+    );
+    // Nothing says a session ended: nobody was signed in.
+    expect(find.textContaining('Your session ended'), findsNothing);
   });
 
   testWidgets('a stored session is restored before anything is drawn', (
@@ -96,7 +104,10 @@ void main() {
     // gave up.
     await _letTheRequestFinish(tester);
 
-    expect(find.text('Signed in as Fleet Admin'), findsOneWidget);
+    // The shell, with a section on screen - not a holding message.
+    expect(find.byType(AppShell), findsOneWidget);
+    expect(find.text('Dashboard'), findsWidgets);
+    expect(find.byType(LoginScreen), findsNothing);
   });
 
   testWidgets('an expired stored session needs no server to be rejected', (
@@ -113,13 +124,16 @@ void main() {
 
     await pumpApp(tester);
 
-    expect(find.text('Signed out'), findsOneWidget);
+    expect(find.byType(LoginScreen), findsOneWidget);
   });
 
   testWidgets('the theme choice is read from the preferences box', (
     tester,
   ) async {
-    await _seed(tester, () => PrefsStore(prefsBox).setThemeMode(ThemeMode.dark));
+    await _seed(
+      tester,
+      () => PrefsStore(prefsBox).setThemeMode(ThemeMode.dark),
+    );
 
     await pumpApp(tester);
 
