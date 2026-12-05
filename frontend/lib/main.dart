@@ -17,6 +17,7 @@ import 'screens/dashboard_screen.dart';
 import 'screens/documents_screen.dart';
 import 'screens/drivers_screen.dart';
 import 'screens/login_screen.dart';
+import 'screens/maintenance_screen.dart';
 import 'screens/section_placeholder.dart';
 import 'screens/splash_screen.dart';
 import 'screens/vehicles_screen.dart';
@@ -95,6 +96,7 @@ class AuthGate extends ConsumerWidget {
             AppSection.vehicles => const VehiclesScreen(),
             AppSection.drivers => const DriversScreen(),
             AppSection.documents => const DocumentsScreen(),
+            AppSection.maintenance => const MaintenanceScreen(),
             // The rest arrive one step at a time; the shell does not change
             // when they do.
             _ => SectionPlaceholder(section: section),

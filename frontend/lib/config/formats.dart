@@ -47,6 +47,13 @@ class Fmt {
   static String amount(num? value) =>
       value == null ? '-' : _decimal.format(value);
 
+  /// A figure for an input box: `18500`, `18500.5`. No grouping, because a
+  /// field showing `18,500` would not parse back when it was saved again.
+  static String plain(num value) {
+    final whole = value.toInt();
+    return value == whole ? '$whole' : '$value';
+  }
+
   /// For a tight space, where the exact figure is one tap away: `12K`.
   static String compact(num value) => _compact.format(value);
 

@@ -72,8 +72,10 @@ class MaintenanceRepository {
     }
   }
 
-  /// A reading below the vehicle's current odometer is refused, so the
-  /// odometer can only ever move forward.
+  /// An odometer reading above the vehicle's current one moves the vehicle
+  /// forward; one at or below it is recorded on the service and changes
+  /// nothing else. Services are often typed in weeks late, and taking the
+  /// latest entry as the current reading would wind the vehicle back.
   Future<MaintenanceRecord> create(
     int vehicleId,
     MaintenanceRecord record,

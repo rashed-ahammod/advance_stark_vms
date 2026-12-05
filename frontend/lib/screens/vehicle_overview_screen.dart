@@ -11,6 +11,7 @@ import '../models/expiry_status.dart';
 import '../models/vehicle_document.dart';
 import '../models/vehicle_overview.dart';
 import '../providers/document_providers.dart';
+import '../providers/maintenance_providers.dart';
 import '../providers/navigation_providers.dart';
 import '../providers/photo_providers.dart';
 import '../providers/vehicle_overview_providers.dart';
@@ -138,7 +139,10 @@ class _Body extends StatelessWidget {
         vehicleId: overview.vehicle.id,
       ),
       const SizedBox(height: Gap.lg),
-      _ServiceCard(maintenance: overview.maintenance),
+      _ServiceCard(
+        maintenance: overview.maintenance,
+        vehicleId: overview.vehicle.id,
+      ),
     ];
 
     final right = <Widget>[
@@ -494,13 +498,16 @@ class _NextPaper extends StatelessWidget {
 
 /// The service history's shape: how many, how much, the last one and the plan
 /// it left behind.
-class _ServiceCard extends StatelessWidget {
-  const _ServiceCard({required this.maintenance});
+class _ServiceCard extends ConsumerWidget {
+  const _ServiceCard({required this.maintenance, this.vehicleId});
 
   final MaintenanceOverview maintenance;
 
+  /// Nullable only because the model's id is; the server always sends one.
+  final int? vehicleId;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final last = maintenance.lastService;
 
     return AppCard(
@@ -540,6 +547,32 @@ class _ServiceCard extends StatelessWidget {
           if (maintenance.nextServiceDate != null) ...[
             const SizedBox(height: Gap.lg),
             _NextService(maintenance: maintenance),
+          ],
+          if (vehicleId case final id?) ...[
+            const SizedBox(height: Gap.lg),
+            Align(
+              alignment: Alignment.centerLeft,
+              // The card is a summary; the history itself lives on the
+              // maintenance screen, which this narrows to one vehicle rather
+              // than drawing a second list that would have to be kept in step.
+              child: ShadButton.ghost(
+                onPressed: () {
+                  ref
+                      .read(maintenanceQueryProvider.notifier)
+                      .setVehicle(id);
+                  ref.read(sectionProvider.notifier).go(AppSection.maintenance);
+                },
+                trailing: const Icon(
+                  LucideIcons.arrowRight,
+                  size: Measure.iconSm,
+                ),
+                child: Text(
+                  maintenance.totalRecords == 0
+                      ? 'Record a service'
+                      : 'See the services',
+                ),
+              ),
+            ),
           ],
         ],
       ),
