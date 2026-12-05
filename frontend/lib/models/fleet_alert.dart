@@ -7,14 +7,15 @@ part 'fleet_alert.g.dart';
 /// What kind of thing needs attention.
 @JsonEnum(fieldRename: FieldRename.screamingSnake)
 enum AlertType {
-  documentExpired('Paper expired'),
-  documentExpiring('Paper expiring'),
-  licenceExpired('Licence expired'),
-  licenceExpiring('Licence expiring'),
-  maintenanceOverdue('Service overdue'),
-  maintenanceDue('Service due');
+  documentExpired('DOCUMENT_EXPIRED', 'Paper expired'),
+  documentExpiring('DOCUMENT_EXPIRING', 'Paper expiring'),
+  licenceExpired('LICENCE_EXPIRED', 'Licence expired'),
+  licenceExpiring('LICENCE_EXPIRING', 'Licence expiring'),
+  maintenanceOverdue('MAINTENANCE_OVERDUE', 'Service overdue'),
+  maintenanceDue('MAINTENANCE_DUE', 'Service due');
 
-  const AlertType(this.label);
+  const AlertType(this.wire, this.label);
+  final String wire;
   final String label;
 
   /// Papers, licences and services - the three sources the feed merges.
@@ -32,10 +33,11 @@ enum AlertType {
 /// already past is critical, one still ahead is a warning.
 @JsonEnum(fieldRename: FieldRename.screamingSnake)
 enum AlertSeverity {
-  critical('Critical'),
-  warning('Warning');
+  critical('CRITICAL', 'Critical'),
+  warning('WARNING', 'Warning');
 
-  const AlertSeverity(this.label);
+  const AlertSeverity(this.wire, this.label);
+  final String wire;
   final String label;
 }
 

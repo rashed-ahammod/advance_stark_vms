@@ -7,14 +7,19 @@ part 'vehicle_document.g.dart';
 
 @JsonEnum(fieldRename: FieldRename.screamingSnake)
 enum DocumentType {
-  registration('Registration'),
-  taxToken('Tax token'),
-  insurance('Insurance'),
-  fitnessCertificate('Fitness certificate'),
-  routePermit('Route permit'),
-  other('Other');
+  registration('REGISTRATION', 'Registration'),
+  taxToken('TAX_TOKEN', 'Tax token'),
+  insurance('INSURANCE', 'Insurance'),
+  fitnessCertificate('FITNESS_CERTIFICATE', 'Fitness certificate'),
+  routePermit('ROUTE_PERMIT', 'Route permit'),
+  other('OTHER', 'Other');
 
-  const DocumentType(this.label);
+  const DocumentType(this.wire, this.label);
+
+  /// How the backend spells it. An upload sends this as a form field, which
+  /// the JSON encoder never sees.
+  final String wire;
+
   final String label;
 }
 

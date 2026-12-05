@@ -8,12 +8,18 @@ import 'package:json_annotation/json_annotation.dart';
 /// was recorded, which is a different thing to say in the UI.
 @JsonEnum(fieldRename: FieldRename.screamingSnake)
 enum DocumentExpiryStatus {
-  noExpiry('No expiry date'),
-  valid('Valid'),
-  expiringSoon('Expiring soon'),
-  expired('Expired');
+  noExpiry('NO_EXPIRY', 'No expiry date'),
+  valid('VALID', 'Valid'),
+  expiringSoon('EXPIRING_SOON', 'Expiring soon'),
+  expired('EXPIRED', 'Expired');
 
-  const DocumentExpiryStatus(this.label);
+  const DocumentExpiryStatus(this.wire, this.label);
+
+  /// How the backend spells it. Needed where the value travels as a query
+  /// parameter rather than inside a JSON body, which the generated encoder
+  /// handles and this does not reach.
+  final String wire;
+
   final String label;
 
   /// The two the alerts feed and the dashboard count as problems.

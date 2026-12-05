@@ -6,19 +6,20 @@ part 'maintenance_record.g.dart';
 
 @JsonEnum(fieldRename: FieldRename.screamingSnake)
 enum MaintenanceType {
-  routineService('Routine service'),
-  oilChange('Oil change'),
-  tyreChange('Tyre change'),
-  brakeService('Brake service'),
-  engineRepair('Engine repair'),
-  bodyRepair('Body repair'),
-  electrical('Electrical'),
-  acService('AC service'),
-  inspection('Inspection'),
-  accidentRepair('Accident repair'),
-  other('Other');
+  routineService('ROUTINE_SERVICE', 'Routine service'),
+  oilChange('OIL_CHANGE', 'Oil change'),
+  tyreChange('TYRE_CHANGE', 'Tyre change'),
+  brakeService('BRAKE_SERVICE', 'Brake service'),
+  engineRepair('ENGINE_REPAIR', 'Engine repair'),
+  bodyRepair('BODY_REPAIR', 'Body repair'),
+  electrical('ELECTRICAL', 'Electrical'),
+  acService('AC_SERVICE', 'AC service'),
+  inspection('INSPECTION', 'Inspection'),
+  accidentRepair('ACCIDENT_REPAIR', 'Accident repair'),
+  other('OTHER', 'Other');
 
-  const MaintenanceType(this.label);
+  const MaintenanceType(this.wire, this.label);
+  final String wire;
   final String label;
 }
 

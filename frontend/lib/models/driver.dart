@@ -7,12 +7,13 @@ part 'driver.g.dart';
 
 @JsonEnum(fieldRename: FieldRename.screamingSnake)
 enum DriverStatus {
-  active('Active'),
-  inactive('Inactive'),
-  onLeave('On leave'),
-  suspended('Suspended');
+  active('ACTIVE', 'Active'),
+  inactive('INACTIVE', 'Inactive'),
+  onLeave('ON_LEAVE', 'On leave'),
+  suspended('SUSPENDED', 'Suspended');
 
-  const DriverStatus(this.label);
+  const DriverStatus(this.wire, this.label);
+  final String wire;
   final String label;
 }
 

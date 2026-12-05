@@ -288,6 +288,76 @@ void main() {
     ));
   });
 
+  // `wire` is written out by hand on each enum value, because a repository
+  // needs the backend's spelling for a query parameter and the generated
+  // encoder is private to its own file. These make sure the two never differ:
+  // if they did, a filter would be sent in one spelling and a body in another.
+  group('the hand-written wire name equals the generated one', () {
+    void check<T>(
+      List<T> values,
+      String Function(T) wire,
+      String Function(T) encoded,
+    ) {
+      for (final value in values) {
+        expect(wire(value), encoded(value), reason: '$value');
+      }
+    }
+
+    test('vehicleType', () => check(
+      VehicleType.values,
+      (v) => v.wire,
+      _vehicleTypeWire,
+    ));
+
+    test('fuelType', () => check(
+      FuelType.values,
+      (v) => v.wire,
+      _fuelTypeWire,
+    ));
+
+    test('vehicleStatus', () => check(
+      VehicleStatus.values,
+      (v) => v.wire,
+      _vehicleStatusWire,
+    ));
+
+    test('driverStatus', () => check(
+      DriverStatus.values,
+      (v) => v.wire,
+      _driverStatusWire,
+    ));
+
+    test('documentType', () => check(
+      DocumentType.values,
+      (v) => v.wire,
+      _documentTypeWire,
+    ));
+
+    test('maintenanceType', () => check(
+      MaintenanceType.values,
+      (v) => v.wire,
+      _maintenanceTypeWire,
+    ));
+
+    test('expiryStatus', () => check(
+      DocumentExpiryStatus.values,
+      (v) => v.wire,
+      _expiryStatusWire,
+    ));
+
+    test('alertType', () => check(
+      AlertType.values,
+      (v) => v.wire,
+      _alertTypeWire,
+    ));
+
+    test('alertSeverity', () => check(
+      AlertSeverity.values,
+      (v) => v.wire,
+      _alertSeverityWire,
+    ));
+  });
+
   group('labels', () {
     test('every value has a label fit to show', () {
       final labels = <String>[

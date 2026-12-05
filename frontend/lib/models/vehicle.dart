@@ -4,30 +4,35 @@ part 'vehicle.g.dart';
 
 @JsonEnum(fieldRename: FieldRename.screamingSnake)
 enum VehicleType {
-  car('Car'),
-  suv('SUV'),
-  van('Van'),
-  microbus('Microbus'),
-  bus('Bus'),
-  truck('Truck'),
-  pickup('Pickup'),
-  motorcycle('Motorcycle');
+  car('CAR', 'Car'),
+  suv('SUV', 'SUV'),
+  van('VAN', 'Van'),
+  microbus('MICROBUS', 'Microbus'),
+  bus('BUS', 'Bus'),
+  truck('TRUCK', 'Truck'),
+  pickup('PICKUP', 'Pickup'),
+  motorcycle('MOTORCYCLE', 'Motorcycle');
 
-  const VehicleType(this.label);
+  const VehicleType(this.wire, this.label);
+
+  /// How the backend spells it, for use as a query parameter.
+  final String wire;
+
   final String label;
 }
 
 @JsonEnum(fieldRename: FieldRename.screamingSnake)
 enum FuelType {
-  petrol('Petrol'),
-  diesel('Diesel'),
-  octane('Octane'),
-  cng('CNG'),
-  lpg('LPG'),
-  hybrid('Hybrid'),
-  electric('Electric');
+  petrol('PETROL', 'Petrol'),
+  diesel('DIESEL', 'Diesel'),
+  octane('OCTANE', 'Octane'),
+  cng('CNG', 'CNG'),
+  lpg('LPG', 'LPG'),
+  hybrid('HYBRID', 'Hybrid'),
+  electric('ELECTRIC', 'Electric');
 
-  const FuelType(this.label);
+  const FuelType(this.wire, this.label);
+  final String wire;
   final String label;
 }
 
@@ -39,12 +44,17 @@ enum FuelType {
 /// on the backend cannot leave a stale menu behind.
 @JsonEnum(fieldRename: FieldRename.screamingSnake)
 enum VehicleStatus {
-  available('Available'),
-  inUse('In use'),
-  maintenance('In maintenance'),
-  inactive('Inactive');
+  available('AVAILABLE', 'Available'),
+  inUse('IN_USE', 'In use'),
+  maintenance('MAINTENANCE', 'In maintenance'),
+  inactive('INACTIVE', 'Inactive');
 
-  const VehicleStatus(this.label);
+  const VehicleStatus(this.wire, this.label);
+
+  /// How the backend spells it. A status change puts this in the path, so it
+  /// is needed beyond the JSON encoder.
+  final String wire;
+
   final String label;
 }
 

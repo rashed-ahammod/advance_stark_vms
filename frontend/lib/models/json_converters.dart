@@ -29,6 +29,11 @@ class NullableLocalDateConverter implements JsonConverter<DateTime?, String?> {
   String? toJson(DateTime? object) => object == null ? null : _asDay(object);
 }
 
+/// A calendar day as the backend spells it, for the places a date travels as
+/// a query parameter rather than inside a JSON body - a maintenance list's
+/// `from` and `to`, say.
+String apiDay(DateTime value) => _asDay(value);
+
 String _asDay(DateTime value) {
   final month = value.month.toString().padLeft(2, '0');
   final day = value.day.toString().padLeft(2, '0');
