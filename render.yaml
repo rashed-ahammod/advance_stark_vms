@@ -3,27 +3,24 @@
 # One file instead of a form, because every field in that form is a way to get
 # this wrong: a root directory left at the repository root (the Dockerfile lives
 # in backend/), a health check path left at "/" (which answers 401, so Render
-# reads a healthy service as unhealthy and restarts it forever), a database in a
-# different region from the service (which makes the internal connection string
-# unreachable), or a forgotten SPRING_PROFILES_ACTIVE (which leaves the service
-# looking for PostgreSQL on its own localhost).
+# reads a healthy service as unhealthy and restarts it forever), or a forgotten
+# SPRING_PROFILES_ACTIVE (which leaves the service looking for PostgreSQL on its
+# own localhost).
 #
 # To use it: Render dashboard -> New -> Blueprint, pick this repository. Render
-# reads this file, creates both the database and the service, and asks only for
-# the values marked `sync: false` below.
+# reads this file, creates the service, and asks only for the values marked
+# `sync: false` below.
+#
+# The database is deliberately not described here. Render allows one free
+# PostgreSQL per workspace and deletes it thirty days after it is created, which
+# makes it the least durable part of a deployment meant to keep running; the
+# database is hosted separately instead and named in DATABASE_URL. Any managed
+# PostgreSQL that publishes a postgres:// connection string will do - see
+# section 6 of backend/API.md.
 #
 # Before the first deploy the schema has to be applied once - see backend/schema.sql
-# and section 6 of backend/API.md. The prod profile runs with ddl-auto=validate,
-# so the service will not start against an empty database.
-
-databases:
-  - name: stark-vms-db
-    databaseName: advance_stark_vms
-    user: stark_vms
-    plan: free
-    # Both this and the service below must name the same region, or the internal
-    # connection string does not resolve.
-    region: singapore
+# and that same section. The prod profile runs with ddl-auto=validate, so the
+# service will not start against an empty database.
 
 services:
   - type: web
@@ -47,13 +44,13 @@ services:
       - key: SPRING_PROFILES_ACTIVE
         value: prod
 
-      # Wired from the database rather than copied out of it, so it keeps working
-      # if Render rotates the password. The application converts this to a JDBC
-      # url - see RenderDatabaseUrl.
+      # The hosted database's own connection string, pasted in at deploy time:
+      # postgres://user:password@host/database, with whatever the host puts
+      # after the '?' left on it. The application converts it to a JDBC url
+      # rather than having it split by hand into three variables that go stale
+      # - see RenderDatabaseUrl. It is a secret, so it is not written here.
       - key: DATABASE_URL
-        fromDatabase:
-          name: stark-vms-db
-          property: connectionString
+        sync: false
 
       # Render generates this once and keeps it. The prod profile refuses to
       # start on a secret shorter than 32 characters, and says so in the log if
