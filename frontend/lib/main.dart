@@ -13,12 +13,12 @@ import 'providers/theme_providers.dart';
 import 'repositories/platform_file_access.dart';
 import 'repositories/prefs_store.dart';
 import 'repositories/session_store.dart';
+import 'screens/assignments_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/documents_screen.dart';
 import 'screens/drivers_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/maintenance_screen.dart';
-import 'screens/section_placeholder.dart';
 import 'screens/splash_screen.dart';
 import 'screens/vehicles_screen.dart';
 import 'widgets/app_shell.dart';
@@ -89,17 +89,16 @@ class AuthGate extends ConsumerWidget {
         AuthStatus.checking => const SplashScreen(),
         AuthStatus.unauthenticated => const LoginScreen(),
         AuthStatus.authenticated => AppShell(
-          // The real screens replace this one section at a time; the shell
-          // itself does not change when they do.
+          // Every section the navigation offers, and no default arm: a
+          // section added to AppSection is then a compile error here rather
+          // than a placeholder a reader has to discover for themselves.
           sectionBuilder: (section) => switch (section) {
             AppSection.dashboard => const DashboardScreen(),
             AppSection.vehicles => const VehiclesScreen(),
             AppSection.drivers => const DriversScreen(),
             AppSection.documents => const DocumentsScreen(),
             AppSection.maintenance => const MaintenanceScreen(),
-            // The rest arrive one step at a time; the shell does not change
-            // when they do.
-            _ => SectionPlaceholder(section: section),
+            AppSection.assignments => const AssignmentsScreen(),
           },
         ),
       },

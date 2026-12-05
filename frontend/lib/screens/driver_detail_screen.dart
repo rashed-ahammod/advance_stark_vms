@@ -4,12 +4,15 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../config/app_theme.dart';
 import '../config/design.dart';
+import '../config/destinations.dart';
 import '../config/formats.dart';
 import '../models/driver.dart';
 import '../models/driver_assignment.dart';
 import '../models/expiry_status.dart';
 import '../models/vehicle.dart';
+import '../providers/assignment_providers.dart';
 import '../providers/driver_providers.dart';
+import '../providers/navigation_providers.dart';
 import '../providers/photo_providers.dart';
 import '../repositories/api_exception.dart';
 import '../widgets/app_avatar.dart';
@@ -404,13 +407,31 @@ class _SpellsCard extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 for (final spell in value.content) _SpellRow(spell: spell),
-                if (value.hasNext) ...[
-                  const SizedBox(height: Gap.sm),
-                  Text(
-                    'Older spells are on the assignments screen.',
-                    style: context.texts.muted,
+                const SizedBox(height: Gap.sm),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  // This card shows one page of spells. The rest - and every
+                  // way of narrowing them - is the assignment history, which
+                  // this narrows to one driver.
+                  child: ShadButton.ghost(
+                    onPressed: () {
+                      ref.read(assignmentQueryProvider.notifier)
+                        ..setDriver(driverId)
+                        ..setVehicle(null)
+                        ..setActive(null);
+                      goToSection(context, ref, AppSection.assignments);
+                    },
+                    trailing: const Icon(
+                      LucideIcons.arrowRight,
+                      size: Measure.iconSm,
+                    ),
+                    child: Text(
+                      value.hasNext
+                          ? 'See every spell'
+                          : 'See these in the history',
+                    ),
                   ),
-                ],
+                ),
               ],
             ),
             AsyncError(:final error) => _Unavailable(

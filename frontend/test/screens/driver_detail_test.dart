@@ -428,10 +428,29 @@ void main() {
       );
       await settle(tester);
 
-      expect(
-        find.text('Older spells are on the assignments screen.'),
-        findsOneWidget,
+      // A sentence would be a dead end: the history itself is one tap away,
+      // narrowed to this driver.
+      expect(find.text('See every spell'), findsOneWidget);
+    });
+
+    testWidgets('a history that fits still offers the way to the whole '
+        'thing', (tester) async {
+      await pumpPage(
+        tester,
+        responder: (options) {
+          if (options.path.endsWith('/vehicle')) {
+            return emptyResponse(statusCode: 204);
+          }
+          if (options.path.contains('/assignments')) {
+            return jsonResponse(spellsJson([spellJson()], hasNext: false));
+          }
+          return jsonResponse(driverJson());
+        },
       );
+      await settle(tester);
+
+      expect(find.text('See these in the history'), findsOneWidget);
+      expect(find.text('See every spell'), findsNothing);
     });
   });
 

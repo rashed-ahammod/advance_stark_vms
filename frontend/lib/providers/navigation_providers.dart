@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../config/destinations.dart';
@@ -26,3 +27,18 @@ class SectionNotifier extends Notifier<AppSection> {
 final sectionProvider = NotifierProvider<SectionNotifier, AppSection>(
   SectionNotifier.new,
 );
+
+/// Sends the reader to a section from anywhere, including a pushed page.
+///
+/// Changing the section alone is not enough on a phone: a vehicle's or a
+/// driver's own page is a route pushed over the shell, so the new section
+/// would be drawn underneath it and nothing would appear to happen. The pushed
+/// page is dismissed first, and only if there is one - in the wide layout the
+/// same screen is a pane inside the shell, with nothing to pop.
+void goToSection(BuildContext context, WidgetRef ref, AppSection section) {
+  ref.read(sectionProvider.notifier).go(section);
+  final navigator = Navigator.of(context);
+  if (navigator.canPop()) {
+    navigator.pop();
+  }
+}

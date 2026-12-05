@@ -10,6 +10,7 @@ import '../config/formats.dart';
 import '../models/expiry_status.dart';
 import '../models/vehicle_document.dart';
 import '../models/vehicle_overview.dart';
+import '../providers/assignment_providers.dart';
 import '../providers/document_providers.dart';
 import '../providers/maintenance_providers.dart';
 import '../providers/navigation_providers.dart';
@@ -148,7 +149,7 @@ class _Body extends StatelessWidget {
     final right = <Widget>[
       _AttentionCard(overview: overview),
       const SizedBox(height: Gap.lg),
-      _DriverCard(overview: overview),
+      _DriverCard(overview: overview, vehicleId: overview.vehicle.id),
     ];
 
     // Side by side only where there is room for two readable columns; below
@@ -377,7 +378,7 @@ class _PapersCard extends ConsumerWidget {
                   ref.read(documentQueryProvider.notifier)
                     ..setVehicle(id)
                     ..setArchived(false);
-                  ref.read(sectionProvider.notifier).go(AppSection.documents);
+                  goToSection(context, ref, AppSection.documents);
                 },
                 trailing: const Icon(
                   LucideIcons.arrowRight,
@@ -560,7 +561,7 @@ class _ServiceCard extends ConsumerWidget {
                   ref
                       .read(maintenanceQueryProvider.notifier)
                       .setVehicle(id);
-                  ref.read(sectionProvider.notifier).go(AppSection.maintenance);
+                  goToSection(context, ref, AppSection.maintenance);
                 },
                 trailing: const Icon(
                   LucideIcons.arrowRight,
@@ -637,13 +638,17 @@ class _NextService extends StatelessWidget {
 }
 
 /// Who is driving it, and how long this vehicle has been handed around.
-class _DriverCard extends StatelessWidget {
-  const _DriverCard({required this.overview});
+class _DriverCard extends ConsumerWidget {
+  const _DriverCard({required this.overview, this.vehicleId});
 
   final VehicleOverview overview;
 
+  /// Null only for a vehicle with no id, which the server never sends; it is
+  /// nullable because the model's id is.
+  final int? vehicleId;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final driver = overview.driver;
     final assignments = overview.assignments;
     final texts = context.texts;
@@ -722,6 +727,33 @@ class _DriverCard extends StatelessWidget {
                 ),
               ),
             ],
+          ],
+          if (vehicleId case final id?) ...[
+            const SizedBox(height: Gap.lg),
+            Align(
+              alignment: Alignment.centerLeft,
+              // The current spell is a summary; who else has had this vehicle
+              // is the assignment history, which this narrows to one vehicle
+              // rather than drawing a second list here.
+              child: ShadButton.ghost(
+                onPressed: () {
+                  ref.read(assignmentQueryProvider.notifier)
+                    ..setVehicle(id)
+                    ..setDriver(null)
+                    ..setActive(null);
+                  goToSection(context, ref, AppSection.assignments);
+                },
+                trailing: const Icon(
+                  LucideIcons.arrowRight,
+                  size: Measure.iconSm,
+                ),
+                child: Text(
+                  assignments.total == 0
+                      ? 'Hand it over'
+                      : 'See who has had it',
+                ),
+              ),
+            ),
           ],
         ],
       ),
