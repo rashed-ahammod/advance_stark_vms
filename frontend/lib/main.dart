@@ -7,8 +7,10 @@ import 'config/app_theme.dart';
 import 'config/design.dart';
 import 'config/destinations.dart';
 import 'providers/auth_providers.dart';
+import 'providers/file_providers.dart';
 import 'providers/retry_policy.dart';
 import 'providers/theme_providers.dart';
+import 'repositories/platform_file_access.dart';
 import 'repositories/prefs_store.dart';
 import 'repositories/session_store.dart';
 import 'screens/dashboard_screen.dart';
@@ -37,6 +39,9 @@ Future<void> main() async {
       overrides: [
         sessionBoxProvider.overrideWithValue(sessionBox),
         prefsBoxProvider.overrideWithValue(prefsBox),
+        // The platform's file dialogs, overridden here and nowhere else: a
+        // test hands the screens a chooser that answers from memory.
+        fileAccessProvider.overrideWithValue(const PlatformFileAccess()),
       ],
       child: const StarkVmsApp(),
     ),

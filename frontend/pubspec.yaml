@@ -40,6 +40,7 @@ dependencies:
   # Dates and money. Declared rather than leant on as a transitive dependency of
   # shadcn_ui, so an upgrade there cannot take DateFormat away.
   intl: ^0.20.2
+  file_picker: ^13.4.1
 
 dev_dependencies:
   flutter_test:
